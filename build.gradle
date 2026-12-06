@@ -39,7 +39,9 @@ tasks.register('fatJar', Jar) {
 	dependsOn configurations.runtimeClasspath
 	archiveClassifier.set('all')
 	manifest {
-		attributes('Main-Class': application.mainClass.get(), 'Implementation-Version': project.version)
+		// JNA (used by OSHI) loads native code; this stops newer Java versions warning about it.
+		attributes('Main-Class': application.mainClass.get(), 'Implementation-Version': project.version,
+			'Enable-Native-Access': 'ALL-UNNAMED')
 	}
 	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 	from sourceSets.main.output
