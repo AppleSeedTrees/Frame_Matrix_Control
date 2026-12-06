@@ -39,10 +39,14 @@ final class MainWindow extends JFrame
 	private final JLabel brightnessLabel = new JLabel();
 	private final JLabel appStatus = new JLabel("No app is sending images right now.");
 	private boolean shownOnce;
+	private final java.util.function.Supplier<String> gameStatus;
+	private final JLabel gameLabel = new JLabel(" ");
 
-	MainWindow(Compositor compositor, DisplayManager displays, Settings settings, Runnable quit)
+	MainWindow(Compositor compositor, DisplayManager displays, Settings settings,
+		java.util.function.Supplier<String> gameStatus, Runnable quit)
 	{
 		super("Frame Matrix Control");
+		this.gameStatus = gameStatus;
 		this.compositor = compositor;
 		this.displays = displays;
 		this.settings = settings;
@@ -169,6 +173,20 @@ final class MainWindow extends JFrame
 		p.add(brightness);
 		p.add(Box.createVerticalStrut(8));
 
+		// RuneLite readings come from the ESP32 XP Tracker plugin's local web server.
+		JPanel game = new JPanel(new BorderLayout(8, 0));
+		game.add(new JLabel("RuneLite port"), BorderLayout.WEST);
+		javax.swing.JSpinner port = new javax.swing.JSpinner(
+			new javax.swing.SpinnerNumberModel(settings.gamePort(), 1, 65535, 1));
+		port.setEditor(new javax.swing.JSpinner.NumberEditor(port, "#"));
+		port.setToolTipText("The \"Server Port\" setting of the ESP32 XP Tracker plugin in RuneLite (8080 unless you changed it)");
+		port.addChangeListener(e -> settings.setGamePort((Integer) port.getValue()));
+		game.add(port, BorderLayout.CENTER);
+		gameLabel.setFont(gameLabel.getFont().deriveFont(gameLabel.getFont().getSize2D() - 1f));
+		game.add(gameLabel, BorderLayout.SOUTH);
+		p.add(game);
+		p.add(Box.createVerticalStrut(8));
+
 		JPanel buttons = new JPanel();
 		JButton identify = new JButton("Identify");
 		identify.setToolTipText("Show L and R on the modules for a few seconds");
@@ -229,6 +247,7 @@ final class MainWindow extends JFrame
 			}
 			readingLabels.get(side).setText(text);
 		}
+		gameLabel.setText(gameStatus.get());
 		appStatus.setText(snap.appSending ? "An app (RuneLite) is sending images." : "No app is sending images right now.");
 	}
 

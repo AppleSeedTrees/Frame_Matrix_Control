@@ -28,6 +28,9 @@ public final class Settings
 	/** The two readings each side shows in the compact view. */
 	private final Map<Side, Metric[]> compact = new EnumMap<>(Side.class);
 	private int brightness = DEFAULT_BRIGHTNESS;
+	/** The ESP32 XP Tracker plugin's "Server Port" setting; 8080 is its default. */
+	public static final int DEFAULT_GAME_PORT = 8080;
+	private int gamePort = DEFAULT_GAME_PORT;
 
 	public Settings(Path file)
 	{
@@ -61,6 +64,31 @@ public final class Settings
 		{
 			brightness = DEFAULT_BRIGHTNESS;
 		}
+		try
+		{
+			gamePort = clampPort(Integer.parseInt(p.getProperty("runelite.port", "" + DEFAULT_GAME_PORT).trim()));
+		}
+		catch (NumberFormatException e)
+		{
+			gamePort = DEFAULT_GAME_PORT;
+		}
+	}
+
+	/** Port of the RuneLite ESP32 XP Tracker plugin's local web server. */
+	public synchronized int gamePort()
+	{
+		return gamePort;
+	}
+
+	public synchronized void setGamePort(int port)
+	{
+		gamePort = clampPort(port);
+		save();
+	}
+
+	private static int clampPort(int port)
+	{
+		return Math.max(1, Math.min(65535, port));
 	}
 
 	public static Path defaultFile()
@@ -168,6 +196,7 @@ public final class Settings
 			p.setProperty(e.getKey().label() + ".compact", c[0].name().toLowerCase() + "," + c[1].name().toLowerCase());
 		}
 		p.setProperty("brightness", Integer.toString(brightness));
+		p.setProperty("runelite.port", Integer.toString(gamePort));
 		try
 		{
 			Files.createDirectories(file.getParent());

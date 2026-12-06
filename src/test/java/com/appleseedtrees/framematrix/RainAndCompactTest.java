@@ -55,41 +55,50 @@ public class RainAndCompactTest
 		{
 			assertTrue(RainBar.dropCount(i / 10.0) >= RainBar.dropCount((i - 1) / 10.0));
 		}
-		// Count raining columns over a few seconds: a full tank rains in more columns than a low one.
-		assertTrue(rainingColumns(0.9) > rainingColumns(0.1));
+		// Count lit sky pixels over a few seconds: a full tank rains more than a low one.
+		assertTrue(skyPixels(0.9) > skyPixels(0.1));
 	}
 
 	@Test
-	public void rainFallsAsWholeColumnsDownToTheWater()
+	public void dropsFallOneRowPerUpdateWithADimTrail()
 	{
+		// Follow the drop whose head is in the sky: one tick later it is one row lower.
+		double tick = Compositor.TICK_MS / 1000.0;
+		int checked = 0;
 		for (int f = 0; f < 40; f++)
 		{
-			byte[] img = RainBar.render(0.5, f / 10.0);
-			int top = waterTop(img) - 2;
+			byte[] now = RainBar.render(0.0, f * tick);
+			byte[] next = RainBar.render(0.0, (f + 1) * tick);
+			int top = waterTop(now) - 2;
 			for (int x = 0; x < Frame.WIDTH; x++)
 			{
-				if (img[Frame.index(x, 0)] == 0)
+				for (int y = 1; y < top - 1; y++)
 				{
-					continue;
-				}
-				// A lit top pixel means the whole column is lit down to the water.
-				for (int y = 0; y < top; y++)
-				{
-					assertTrue("frame " + f + " column " + x + " row " + y, img[Frame.index(x, y)] != 0);
+					if ((now[Frame.index(x, y)] & 0xFF) == RainBar.HEAD)
+					{
+						assertEquals(RainBar.TRAIL, now[Frame.index(x, y - 1)] & 0xFF);
+						assertEquals(RainBar.HEAD, next[Frame.index(x, y + 1)] & 0xFF);
+						checked++;
+					}
 				}
 			}
 		}
+		assertTrue(checked > 10);
 	}
 
-	private static int rainingColumns(double fill)
+	private static int skyPixels(double fill)
 	{
 		int n = 0;
 		for (int f = 0; f < 40; f++)
 		{
 			byte[] img = RainBar.render(fill, f / 10.0);
-			for (int x = 0; x < Frame.WIDTH; x++)
+			int top = waterTop(img) - 2;
+			for (int y = 0; y < top; y++)
 			{
-				n += img[Frame.index(x, 0)] != 0 ? 1 : 0;
+				for (int x = 0; x < Frame.WIDTH; x++)
+				{
+					n += img[Frame.index(x, y)] != 0 ? 1 : 0;
+				}
 			}
 		}
 		return n;

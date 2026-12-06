@@ -101,7 +101,9 @@ public final class Main
 		Settings settings = new Settings(Settings.defaultFile());
 		DisplayManager displays = new DisplayManager(ModuleScanner::openAll, sideMap);
 		OshiStats stats = new OshiStats();
-		Compositor compositor = new Compositor(displays, settings, stats, Clock.systemDefaultZone());
+		GameStats game = new GameStats(settings::gamePort, System::currentTimeMillis);
+		SystemStats readings = m -> m.isGame() ? game.read(m) : stats.read(m);
+		Compositor compositor = new Compositor(displays, settings, readings, Clock.systemDefaultZone());
 		MainWindow[] window = new MainWindow[1];
 		boolean gui = !GraphicsEnvironment.isHeadless();
 		Runnable show = () -> SwingUtilities.invokeLater(() ->
@@ -129,6 +131,7 @@ public final class Main
 		}
 		displays.start();
 		stats.start();
+		game.start();
 		compositor.start();
 		server.start();
 		if (gui)
@@ -136,7 +139,7 @@ public final class Main
 			SwingUtilities.invokeLater(() ->
 			{
 				FlatDarkLaf.setup();
-				window[0] = new MainWindow(compositor, displays, settings, () -> System.exit(0));
+				window[0] = new MainWindow(compositor, displays, settings, game::status, () -> System.exit(0));
 				if (!background)
 				{
 					window[0].showWindow();
@@ -190,6 +193,10 @@ public final class Main
 			System.out.println("--- " + (i + 1) + " s");
 			for (Metric m : Metric.values())
 			{
+				if (m.isGame())
+				{
+					continue;
+				}
 				System.out.printf("%-12s %s%n", m.name().toLowerCase(), stats.read(m).text);
 			}
 		}
