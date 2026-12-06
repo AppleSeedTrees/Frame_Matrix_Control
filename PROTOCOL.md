@@ -7,6 +7,7 @@ Clients, such as the RuneLite plugin, send HTTP requests to Frame Matrix Control
 | `POST /frame` | 617-byte frame, `Content-Type: application/octet-stream` | `204` on success, `400` if malformed |
 | `POST /clear` | empty, `Content-Type: application/octet-stream` | `204`; the modules go to sleep |
 | `GET /status` | none | JSON: app version, sleeping flag, connected modules and their sides |
+| `POST /app/show` | empty, `Content-Type: application/octet-stream` | `204`; the running app shows its window. A second copy of the app sends this, then exits |
 
 POST requests must use `application/octet-stream`, so a web page cannot send frames without a CORS preflight, which the app never approves.
 
@@ -16,7 +17,7 @@ POST requests must use `application/octet-stream`, so a web page cannot send fra
 | --- | --- | --- |
 | 0 | 2 | ASCII `LM` |
 | 2 | 1 | Version, currently `1` |
-| 3 | 1 | Peak brightness, 1-255 (0 = helper default of 51) |
+| 3 | 1 | Ignored since version 0.2.0: brightness is set with the slider in the app's window |
 | 4 | 1 | Flags: bit 0 = swap left and right |
 | 5 | 306 | Left module image |
 | 311 | 306 | Right module image |
@@ -36,5 +37,5 @@ These defaults (peak 51, floor 3, gamma 2.2) were picked on real hardware.
 
 - One command per USB write with a 5 ms gap, because the firmware drops a second command in the same USB packet.
 - The current frame is resent every 20 s, because the firmware sleeps after 60 s without a command.
-- With no frame from any client for 30 s, the app puts the modules to sleep.
+- A side set to "From apps" goes dark when no client has sent a frame for 30 s. When both sides are dark, the modules sleep.
 - Modules are found by USB ID `32AC:0020` and rescanned every 5 s while one is missing.
