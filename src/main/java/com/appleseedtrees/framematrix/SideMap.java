@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
@@ -24,6 +25,7 @@ import java.util.Properties;
 public final class SideMap
 {
 	static final String CONFIG_DIR = "frame-matrix-control";
+	private static final String PORT_PREFIX = "port:";
 	private static final String LEGACY_DIR = "led-matrix-helper";
 
 	private final Path file;
@@ -76,14 +78,14 @@ public final class SideMap
 		List<MatrixDevice> rest = new ArrayList<>(devices);
 		for (Side side : Side.values())
 		{
-			String sn = props.getProperty(side.label());
-			if (sn == null || sn.isEmpty())
+			String saved = props.getProperty(side.label());
+			if (saved == null || saved.isEmpty())
 			{
 				continue;
 			}
 			for (MatrixDevice d : rest)
 			{
-				if (sn.equals(d.serialNumber()))
+				if (saved.equals(identity(d, devices)))
 				{
 					out.put(side, d);
 					rest.remove(d);
@@ -106,18 +108,35 @@ public final class SideMap
 		return out;
 	}
 
+	/**
+	 * How a module is remembered: its USB serial number when the modules have
+	 * different ones, otherwise its port. Some modules report an empty or
+	 * shared serial number, which cannot tell them apart.
+	 */
+	static String identity(MatrixDevice d, Collection<MatrixDevice> all)
+	{
+		String sn = d.serialNumber();
+		boolean unique = !sn.isEmpty() && all.stream().filter(o -> sn.equals(o.serialNumber())).count() == 1;
+		return unique ? sn : PORT_PREFIX + d.portName();
+	}
+
 	/** Save the given assignment flipped, so the next start uses the other order. */
 	public void saveSwapped(Map<Side, MatrixDevice> current) throws IOException
 	{
 		MatrixDevice l = current.get(Side.LEFT);
 		MatrixDevice r = current.get(Side.RIGHT);
-		props.setProperty(Side.LEFT.label(), r == null ? "" : r.serialNumber());
-		props.setProperty(Side.RIGHT.label(), l == null ? "" : l.serialNumber());
+		Collection<MatrixDevice> all = current.values();
+		props.setProperty(Side.LEFT.label(), r == null ? "" : identity(r, all));
+		props.setProperty(Side.RIGHT.label(), l == null ? "" : identity(l, all));
 		save();
 	}
 
 	private void save() throws IOException
 	{
+		if (file == null)
+		{
+			return;
+		}
 		Files.createDirectories(file.getParent());
 		try (OutputStream out = Files.newOutputStream(file))
 		{

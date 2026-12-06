@@ -31,7 +31,7 @@ import java.util.concurrent.Executors;
 public final class FrameServer implements AutoCloseable
 {
 	public static final int DEFAULT_PORT = 18765;
-	static final String VERSION = "0.2.0";
+	static final String VERSION = "0.3.0";
 
 	private final HttpServer server;
 	private final DisplayManager displays;

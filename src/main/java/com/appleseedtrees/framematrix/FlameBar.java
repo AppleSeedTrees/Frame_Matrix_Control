@@ -1,0 +1,99 @@
+package com.appleseedtrees.framematrix;
+
+/**
+ * CPU use as a bar that fills from the bottom. Its top burns: each column
+ * carries a flickering flame whose height grows with the load, so a busy CPU
+ * licks the top of the module and throws the odd spark.
+ *
+ * <p>Pure function of (load, time), so it can be tested and previewed.
+ */
+final class FlameBar
+{
+	private static final int W = Frame.WIDTH;
+	private static final int H = Frame.HEIGHT;
+	/** Rows kept above a full bar for the flames. */
+	static final int HEADROOM = 8;
+
+	private FlameBar()
+	{
+	}
+
+	/**
+	 * @param load    0..1
+	 * @param seconds animation time
+	 */
+	static byte[] render(double load, double seconds)
+	{
+		load = Math.max(0, Math.min(1, load));
+		byte[] img = new byte[Frame.PIXELS];
+		// The bar tops out a few rows below the edge, so the flames always have room to burn.
+		double top = HEADROOM + (H - HEADROOM) * (1 - load);
+		int firstBody = (int) Math.ceil(top);
+
+		// The bar: dim embers at the bottom, warmer toward the flames.
+		for (int y = Math.max(0, firstBody); y < H; y++)
+		{
+			double depth = (y - top) / Math.max(1.0, H - top);
+			int level = (int) Math.round(150 - 90 * depth);
+			for (int x = 0; x < W; x++)
+			{
+				img[Frame.index(x, y)] = (byte) level;
+			}
+		}
+
+		// Flames: one tongue per column, each with its own rhythm, taller and wilder as the load climbs.
+		double amp = 2.5 + 6.5 * load * load;
+		long frame = (long) Math.floor(seconds * 12);
+		for (int x = 0; x < W; x++)
+		{
+			double phase = hash(x, -1) * 6.283;
+			double n = 0.5
+				+ 0.35 * Math.sin(seconds * (6.0 + 3.0 * hash(x, -2)) + phase)
+				+ 0.15 * Math.sin(seconds * 13.7 - x * 2.3 + phase)
+				+ 0.2 * (hash(x, frame) - 0.5) * 2;
+			double flame = amp * Math.max(0.3, Math.min(1.4, n + 0.35));
+			for (int k = 1; k <= Math.ceil(flame); k++)
+			{
+				int y = firstBody - k;
+				if (y < 0)
+				{
+					break;
+				}
+				double part = Math.min(1.0, flame - (k - 1));
+				double fade = 1.0 - (k - 1) / flame;
+				int level = (int) Math.round((25 + 230 * fade) * part);
+				if (level > 0)
+				{
+					img[Frame.index(x, y)] = (byte) Math.max(img[Frame.index(x, y)] & 0xFF, level);
+				}
+			}
+		}
+
+		// Sparks above the flames when the CPU is very busy.
+		if (load > 0.8)
+		{
+			for (int x = 0; x < W; x++)
+			{
+				if (hash(x + 31, frame) > 0.9)
+				{
+					int y = (int) Math.floor(hash(x + 77, frame) * Math.max(1, top - amp));
+					if (y >= 0 && y < H && img[Frame.index(x, y)] == 0)
+					{
+						img[Frame.index(x, y)] = (byte) 120;
+					}
+				}
+			}
+		}
+		return img;
+	}
+
+	/** Repeatable pseudo-random value in 0..1 for a column and animation frame. */
+	static double hash(int x, long frame)
+	{
+		long h = x * 0x9E3779B97F4A7C15L + frame * 0xC2B2AE3D27D4EB4FL;
+		h ^= h >>> 33;
+		h *= 0xFF51AFD7ED558CCDL;
+		h ^= h >>> 33;
+		return (h >>> 11) / (double) (1L << 53);
+	}
+}

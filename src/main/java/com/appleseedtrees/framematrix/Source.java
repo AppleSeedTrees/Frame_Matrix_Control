@@ -7,6 +7,8 @@ package com.appleseedtrees.framematrix;
 public enum Source
 {
 	APPS("From apps (RuneLite)"),
+	CPU("CPU usage (flames)"),
+	MEMORY("Memory (dashboard)"),
 	CLOCK("Clock"),
 	OFF("Off");
 
