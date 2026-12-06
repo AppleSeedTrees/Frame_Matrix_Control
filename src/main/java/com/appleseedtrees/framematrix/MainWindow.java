@@ -102,19 +102,42 @@ final class MainWindow extends JFrame
 
 		JComboBox<Style> style = new JComboBox<>(Style.values());
 		style.setSelectedItem(settings.style(side));
-		style.setToolTipText("How PC readings are drawn");
+		style.setToolTipText("How the reading is drawn");
 		style.addActionListener(e -> settings.setStyle(side, (Style) style.getSelectedItem()));
 		stylePickers.put(side, style);
-		c.insets = new Insets(0, 0, 4, 0);
-		p.add(style, c);
 
+		// Compact view: one picker per bar, side by side.
+		JPanel compactRow = new JPanel(new java.awt.GridLayout(1, 2, 6, 0));
+		for (int slot = 0; slot < 2; slot++)
+		{
+			int s = slot;
+			JComboBox<Metric> bar = new JComboBox<>(Metric.values());
+			bar.setSelectedItem(settings.compact(side, s));
+			bar.setToolTipText(s == 0 ? "Left bar" : "Right bar");
+			bar.addActionListener(e -> settings.setCompact(side, s, (Metric) bar.getSelectedItem()));
+			compactRow.add(bar);
+		}
+
+		// The row under "Shows" holds the style picker or the compact pickers.
+		java.awt.CardLayout cards = new java.awt.CardLayout();
+		JPanel options = new JPanel(cards);
+		options.add(style, "style");
+		options.add(compactRow, "compact");
+		c.insets = new Insets(0, 0, 4, 0);
+		p.add(options, c);
+
+		Runnable showOptions = () ->
+		{
+			Source chosen = settings.source(side);
+			cards.show(options, chosen == Source.COMPACT ? "compact" : "style");
+			style.setEnabled(chosen.metric() != null);
+		};
 		picker.addActionListener(e ->
 		{
-			Source chosen = (Source) picker.getSelectedItem();
-			settings.setSource(side, chosen);
-			style.setEnabled(chosen.metric() != null);
+			settings.setSource(side, (Source) picker.getSelectedItem());
+			showOptions.run();
 		});
-		style.setEnabled(settings.source(side).metric() != null);
+		showOptions.run();
 
 		JLabel reading = new JLabel(" ");
 		reading.setFont(reading.getFont().deriveFont(reading.getFont().getSize2D() - 1f));
@@ -189,8 +212,20 @@ final class MainWindow extends JFrame
 			previews.get(side).setImage(snap.image(side));
 			String port = ports.get(side);
 			portLabels.get(side).setText(port == null ? "Not connected" : port);
-			Metric metric = settings.source(side).metric();
-			readingLabels.get(side).setText(metric == null ? " " : compositor.reading(metric).text);
+			Source source = settings.source(side);
+			Metric metric = source.metric();
+			String text = " ";
+			if (metric != null)
+			{
+				text = compositor.reading(metric).text;
+			}
+			else if (source == Source.COMPACT)
+			{
+				Metric a = settings.compact(side, 0);
+				Metric b = settings.compact(side, 1);
+				text = a.brief(compositor.reading(a)) + "  |  " + b.brief(compositor.reading(b));
+			}
+			readingLabels.get(side).setText(text);
 		}
 		appStatus.setText(snap.appSending ? "An app (RuneLite) is sending images." : "No app is sending images right now.");
 	}

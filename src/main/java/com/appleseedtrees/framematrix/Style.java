@@ -4,7 +4,8 @@ package com.appleseedtrees.framematrix;
 public enum Style
 {
 	FLAMES("Flames"),
-	DASHBOARD("Dashboard");
+	DASHBOARD("Dashboard"),
+	RAIN("Rain");
 
 	private final String label;
 

@@ -170,6 +170,9 @@ public final class Compositor implements FrameSink, AutoCloseable
 		}
 		switch (source)
 		{
+			case COMPACT:
+				return CompactBars.render(fill(settings.compact(side, 0)), fill(settings.compact(side, 1)),
+					clock.millis() / 1000.0);
 			case APPS:
 				return app ? appFrame.imageFor(side) : null;
 			case CLOCK:
@@ -180,16 +183,27 @@ public final class Compositor implements FrameSink, AutoCloseable
 		}
 	}
 
+	/** Eased bar fill for a metric, or 0 when this computer has no such sensor. */
+	private double fill(Metric metric)
+	{
+		Reading r = stats.read(metric);
+		return r.available ? eased.getOrDefault(metric, r.fraction) : 0;
+	}
+
 	private byte[] drawMetric(Metric metric, Style style)
 	{
 		Reading r = stats.read(metric);
-		double fill = eased.getOrDefault(metric, r.fraction);
 		double seconds = clock.millis() / 1000.0;
-		if (style == Style.FLAMES)
+		switch (style)
 		{
-			return FlameBar.render(r.available ? fill : 0, seconds);
+			case FLAMES:
+				return FlameBar.render(fill(metric), seconds);
+			case RAIN:
+				return RainBar.render(fill(metric), seconds);
+			case DASHBOARD:
+			default:
+				return DashMeter.render(fill(metric), r.available ? r.digits : -1, seconds);
 		}
-		return DashMeter.render(r.available ? fill : 0, r.available ? r.digits : -1, seconds);
 	}
 
 	/** The latest reading for a metric, for the window. */
