@@ -2,6 +2,8 @@ package com.appleseedtrees.framematrix;
 
 import java.time.Clock;
 import java.time.LocalTime;
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -62,9 +64,8 @@ public final class Compositor implements FrameSink, AutoCloseable
 	private volatile Snapshot snapshot = new Snapshot(new byte[Frame.PIXELS], new byte[Frame.PIXELS],
 		Shading.DEFAULT_PEAK, false);
 	private boolean dark = true;
-	/** Eased readings, so bars glide instead of jumping every half second. */
-	private double cpu;
-	private double memory;
+	/** Eased bar fills, so bars glide instead of jumping every half second. */
+	private final Map<Metric, Double> eased = new EnumMap<>(Metric.class);
 
 	public Compositor(DisplayManager displays, Settings settings, SystemStats stats, Clock clock)
 	{
@@ -124,8 +125,12 @@ public final class Compositor implements FrameSink, AutoCloseable
 	{
 		long now = clock.millis();
 		boolean app = appSending();
-		cpu += (stats.cpu() - cpu) * 0.25;
-		memory += (stats.memory() - memory) * 0.3;
+		for (Metric m : Metric.values())
+		{
+			double target = stats.read(m).fraction;
+			double now0 = eased.getOrDefault(m, target);
+			eased.put(m, now0 + (target - now0) * 0.25);
+		}
 		byte[] left;
 		byte[] right;
 		if (now < identifyUntil)
@@ -157,20 +162,40 @@ public final class Compositor implements FrameSink, AutoCloseable
 
 	private byte[] imageFor(Side side, boolean app)
 	{
-		switch (settings.source(side))
+		Source source = settings.source(side);
+		Metric metric = source.metric();
+		if (metric != null)
+		{
+			return drawMetric(metric, settings.style(side));
+		}
+		switch (source)
 		{
 			case APPS:
 				return app ? appFrame.imageFor(side) : null;
-			case CPU:
-				return FlameBar.render(cpu, clock.millis() / 1000.0);
-			case MEMORY:
-				return DashMeter.render(memory, clock.millis() / 1000.0);
 			case CLOCK:
 				return ClockFace.render(LocalTime.now(clock));
 			case OFF:
 			default:
 				return null;
 		}
+	}
+
+	private byte[] drawMetric(Metric metric, Style style)
+	{
+		Reading r = stats.read(metric);
+		double fill = eased.getOrDefault(metric, r.fraction);
+		double seconds = clock.millis() / 1000.0;
+		if (style == Style.FLAMES)
+		{
+			return FlameBar.render(r.available ? fill : 0, seconds);
+		}
+		return DashMeter.render(r.available ? fill : 0, r.available ? r.digits : -1, seconds);
+	}
+
+	/** The latest reading for a metric, for the window. */
+	public Reading reading(Metric metric)
+	{
+		return stats.read(metric);
 	}
 
 	@Override

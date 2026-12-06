@@ -44,6 +44,9 @@ public final class Main
 				case "--list":
 					mode = "list";
 					break;
+				case "--sensors":
+					mode = "sensors";
+					break;
 				case "--identify":
 					mode = "identify";
 					break;
@@ -67,6 +70,9 @@ public final class Main
 			case "list":
 				list(sideMap);
 				return;
+			case "sensors":
+				sensors();
+				return;
 			case "identify":
 				identify(sideMap);
 				return;
@@ -85,6 +91,7 @@ public final class Main
 			+ "  --background    start without the window (open the app again to show it)\n"
 			+ "  --port N        listen on 127.0.0.1:N (default " + FrameServer.DEFAULT_PORT + ")\n"
 			+ "  --list          list the LED Matrix modules found\n"
+			+ "  --sensors       print the PC readings for 5 seconds (to check what this computer reports)\n"
 			+ "  --identify      show L and R on the modules for 5 seconds\n"
 			+ "  --swap-sides    swap which module is left and right, and remember it");
 	}
@@ -171,6 +178,22 @@ public final class Main
 		{
 			return false;
 		}
+	}
+
+	private static void sensors() throws InterruptedException
+	{
+		OshiStats stats = new OshiStats();
+		stats.start();
+		for (int i = 0; i < 5; i++)
+		{
+			Thread.sleep(1000);
+			System.out.println("--- " + (i + 1) + " s");
+			for (Metric m : Metric.values())
+			{
+				System.out.printf("%-12s %s%n", m.name().toLowerCase(), stats.read(m).text);
+			}
+		}
+		stats.close();
 	}
 
 	private static void list(SideMap sideMap) throws IOException

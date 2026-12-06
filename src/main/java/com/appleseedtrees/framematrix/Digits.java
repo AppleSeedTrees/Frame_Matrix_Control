@@ -44,6 +44,18 @@ final class Digits
 		}
 	}
 
+	/** "--": no reading. */
+	static void drawDashes(byte[] img, int top, int scaleY, int level)
+	{
+		for (int x : new int[]{1, 2, 3, 5, 6, 7})
+		{
+			for (int dy = 0; dy < scaleY; dy++)
+			{
+				img[Frame.index(x, top + 2 * scaleY + dy)] = (byte) level;
+			}
+		}
+	}
+
 	/** Two digits side by side in columns 1-3 and 5-7. */
 	static void drawPair(byte[] img, int value, int top, int scaleY, int level)
 	{

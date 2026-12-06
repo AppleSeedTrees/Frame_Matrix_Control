@@ -6,17 +6,28 @@ package com.appleseedtrees.framematrix;
  */
 public enum Source
 {
-	APPS("From apps (RuneLite)"),
-	CPU("CPU usage (flames)"),
-	MEMORY("Memory (dashboard)"),
-	CLOCK("Clock"),
-	OFF("Off");
+	APPS("From apps (RuneLite)", null),
+	CPU("CPU usage", Metric.CPU),
+	MEMORY("Memory usage", Metric.MEMORY),
+	TEMPERATURE("CPU temperature", Metric.TEMPERATURE),
+	FAN("Fan speed", Metric.FAN),
+	NETWORK("Network traffic", Metric.NETWORK),
+	CLOCK("Clock", null),
+	OFF("Off", null);
 
 	private final String label;
+	private final Metric metric;
 
-	Source(String label)
+	Source(String label, Metric metric)
 	{
 		this.label = label;
+		this.metric = metric;
+	}
+
+	/** The PC reading this source draws, or null for apps, the clock and off. */
+	public Metric metric()
+	{
+		return metric;
 	}
 
 	public String label()

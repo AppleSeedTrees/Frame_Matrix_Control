@@ -47,18 +47,18 @@ public class CompositorTest
 	private final DisplayManager displays = new DisplayManager(ArrayList::new, new SideMap(null));
 	private double cpu = 0.5;
 	private double memory = 0.4;
-	private final SystemStats stats = new SystemStats()
+	private final SystemStats stats = metric ->
 	{
-		@Override
-		public double cpu()
+		switch (metric)
 		{
-			return cpu;
-		}
-
-		@Override
-		public double memory()
-		{
-			return memory;
+			case CPU:
+				return new Reading(cpu, (int) Math.round(cpu * 100), "cpu", true);
+			case MEMORY:
+				return new Reading(memory, (int) Math.round(memory * 100), "memory", true);
+			case TEMPERATURE:
+				return new Reading(0.5, 70, "70 °C", true);
+			default:
+				return Reading.unavailable("none");
 		}
 	};
 	private final Compositor compositor = new Compositor(displays, settings, stats, clock);
@@ -120,7 +120,9 @@ public class CompositorTest
 	public void cpuAndMemorySidesEaseTowardTheReadings()
 	{
 		settings.setSource(Side.LEFT, Source.CPU);
+		settings.setStyle(Side.LEFT, Style.FLAMES);
 		settings.setSource(Side.RIGHT, Source.MEMORY);
+		settings.setStyle(Side.RIGHT, Style.DASHBOARD);
 		for (int i = 0; i < 60; i++)
 		{
 			clock.millis += Compositor.TICK_MS;
@@ -128,6 +130,32 @@ public class CompositorTest
 		}
 		assertTrue(anyLit(compositor.snapshot().left));
 		assertArrayEquals(DashMeter.render(0.4, clock.millis / 1000.0), compositor.snapshot().right);
+	}
+
+	@Test
+	public void everyMetricCanUseEitherStyle()
+	{
+		settings.setSource(Side.LEFT, Source.TEMPERATURE);
+		settings.setStyle(Side.LEFT, Style.FLAMES);
+		settings.setSource(Side.RIGHT, Source.TEMPERATURE);
+		settings.setStyle(Side.RIGHT, Style.DASHBOARD);
+		for (int i = 0; i < 60; i++)
+		{
+			clock.millis += Compositor.TICK_MS;
+			compositor.tick();
+		}
+		double t = clock.millis / 1000.0;
+		assertArrayEquals(FlameBar.render(0.5, t), compositor.snapshot().left);
+		assertArrayEquals(DashMeter.render(0.5, 70, t), compositor.snapshot().right);
+	}
+
+	@Test
+	public void missingSensorShowsDashes()
+	{
+		settings.setSource(Side.LEFT, Source.FAN);
+		settings.setStyle(Side.LEFT, Style.DASHBOARD);
+		compositor.tick();
+		assertArrayEquals(DashMeter.render(0, -1, clock.millis / 1000.0), compositor.snapshot().left);
 	}
 
 	@Test

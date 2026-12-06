@@ -2,15 +2,17 @@
 
 An open-source desktop app for the Framework Laptop 16 LED Matrix modules. It shows PC stats, fan speeds and more on the left and right modules, and lets other local apps, such as a RuneLite plugin, draw on them through a paired local API.
 
-**Status:** early work. The app has a window with a live preview, CPU and memory displays, a clock, and the connection for apps such as the RuneLite plugin. More PC stats and the paired API come next.
+**Status:** early work. The app has a window with a live preview, PC readings (CPU, memory, temperature, fan speed, network), a clock, and the connection for apps such as the RuneLite plugin. The paired API comes next.
 
 ![The Frame Matrix Control window](docs/window.png) ![CPU flames and memory dashboard](docs/cpu-memory.png)
 
 ## What it does today
 
-- A window with a live preview of both modules. Pick what each side shows: images from apps (such as the RuneLite plugin), CPU usage, memory usage, a clock, or off.
-- **CPU usage (flames):** a bar that fills from the bottom, with flames flickering along its top. The busier the CPU, the taller and wilder the flames, with sparks above 80 %.
-- **Memory (dashboard):** a 90s car dashboard readout. The percentage sits at the top, and below it a stack of segments, each flush right and longer than the one below, lights up like a tachometer. Unlit segments glow faintly, and the number blinks above 90 %.
+- A window with a live preview of both modules. Pick what each side shows: images from apps (such as the RuneLite plugin), a PC reading, a clock, or off.
+- PC readings: CPU usage, memory usage, CPU temperature (from this computer's idle temperature up to 100 °C), fan speed (against the fastest seen, at least 4000 RPM; the number is in hundreds of RPM), and network traffic (auto-scaled like Windows Task Manager to the busiest moment of the last minute; the number is the % of that scale). The window shows the exact reading under each side.
+- Each PC reading can be drawn in either style:
+  - **Flames:** a bar that fills from the bottom, with flames flickering along its top. The higher the reading, the taller and wilder the flames, with sparks above 80 %.
+  - **Dashboard:** a 90s car dashboard readout. A two-digit number sits at the top, and below it a stack of segments, each flush right and longer than the one below, lights up like a tachometer. Unlit segments glow faintly, and the number blinks above 90 %. "--" means this computer has no such sensor.
 - A brightness slider, an Identify button that shows L and R on the modules, and a Swap sides button.
 - Closing the window keeps the displays running. Opening the app again brings the window back; Quit turns the displays off and stops the app.
 - Finds the LED Matrix modules (USB `32AC:0020`) and works out which is left and which is right.
@@ -24,9 +26,10 @@ Needs Java 21.
 
 ```sh
 ./gradlew build
-java -jar build/libs/frame-matrix-control-0.3.0-all.jar              # open the window
-java -jar build/libs/frame-matrix-control-0.3.0-all.jar --background # run without the window
-java -jar build/libs/frame-matrix-control-0.3.0-all.jar --list       # list the modules found
+java -jar build/libs/frame-matrix-control-0.4.0-all.jar              # open the window
+java -jar build/libs/frame-matrix-control-0.4.0-all.jar --background # run without the window
+java -jar build/libs/frame-matrix-control-0.4.0-all.jar --list       # list the modules found
+java -jar build/libs/frame-matrix-control-0.4.0-all.jar --sensors    # print the PC readings for 5 seconds
 ```
 
 On Linux, install the udev rule in [`dist/`](dist/) so the app can open the modules without joining the `uucp` or `dialout` group, and use the systemd user service there to start it at login.
