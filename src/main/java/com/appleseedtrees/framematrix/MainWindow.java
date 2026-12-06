@@ -34,6 +34,8 @@ final class MainWindow extends JFrame
 
 	private final Map<Side, MatrixPreview> previews = new EnumMap<>(Side.class);
 	private final Map<Side, JLabel> portLabels = new EnumMap<>(Side.class);
+	private final Map<Side, JLabel> readingLabels = new EnumMap<>(Side.class);
+	private final Map<Side, JComboBox<Style>> stylePickers = new EnumMap<>(Side.class);
 	private final JLabel brightnessLabel = new JLabel();
 	private final JLabel appStatus = new JLabel("No app is sending images right now.");
 	private boolean shownOnce;
@@ -94,10 +96,33 @@ final class MainWindow extends JFrame
 		p.add(new JLabel("Shows"), c);
 		JComboBox<Source> picker = new JComboBox<>(Source.values());
 		picker.setSelectedItem(settings.source(side));
-		picker.addActionListener(e -> settings.setSource(side, (Source) picker.getSelectedItem()));
-		c.insets = new Insets(0, 0, 0, 0);
+		c.insets = new Insets(0, 0, 6, 0);
 		c.fill = GridBagConstraints.HORIZONTAL;
 		p.add(picker, c);
+
+		JComboBox<Style> style = new JComboBox<>(Style.values());
+		style.setSelectedItem(settings.style(side));
+		style.setToolTipText("How PC readings are drawn");
+		style.addActionListener(e -> settings.setStyle(side, (Style) style.getSelectedItem()));
+		stylePickers.put(side, style);
+		c.insets = new Insets(0, 0, 4, 0);
+		p.add(style, c);
+
+		picker.addActionListener(e ->
+		{
+			Source chosen = (Source) picker.getSelectedItem();
+			settings.setSource(side, chosen);
+			style.setEnabled(chosen.metric() != null);
+		});
+		style.setEnabled(settings.source(side).metric() != null);
+
+		JLabel reading = new JLabel(" ");
+		reading.setFont(reading.getFont().deriveFont(reading.getFont().getSize2D() - 1f));
+		reading.setPreferredSize(new java.awt.Dimension(240, reading.getPreferredSize().height));
+		reading.setHorizontalAlignment(SwingConstants.CENTER);
+		readingLabels.put(side, reading);
+		c.insets = new Insets(0, 0, 0, 0);
+		p.add(reading, c);
 		return p;
 	}
 
@@ -164,6 +189,8 @@ final class MainWindow extends JFrame
 			previews.get(side).setImage(snap.image(side));
 			String port = ports.get(side);
 			portLabels.get(side).setText(port == null ? "Not connected" : port);
+			Metric metric = settings.source(side).metric();
+			readingLabels.get(side).setText(metric == null ? " " : compositor.reading(metric).text);
 		}
 		appStatus.setText(snap.appSending ? "An app (RuneLite) is sending images." : "No app is sending images right now.");
 	}

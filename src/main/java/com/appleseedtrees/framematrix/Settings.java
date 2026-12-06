@@ -24,6 +24,7 @@ public final class Settings
 
 	private final Path file;
 	private final Map<Side, Source> sources = new EnumMap<>(Side.class);
+	private final Map<Side, Style> styles = new EnumMap<>(Side.class);
 	private int brightness = DEFAULT_BRIGHTNESS;
 
 	public Settings(Path file)
@@ -43,7 +44,11 @@ public final class Settings
 		}
 		for (Side side : Side.values())
 		{
-			sources.put(side, Source.parse(p.getProperty(side.label() + ".source"), Source.APPS));
+			Source source = Source.parse(p.getProperty(side.label() + ".source"), Source.APPS);
+			sources.put(side, source);
+			// Before styles existed, CPU always showed flames and memory a dashboard.
+			Style fallback = source == Source.CPU ? Style.FLAMES : Style.DASHBOARD;
+			styles.put(side, Style.parse(p.getProperty(side.label() + ".style"), fallback));
 		}
 		try
 		{
@@ -68,6 +73,17 @@ public final class Settings
 	public synchronized void setSource(Side side, Source source)
 	{
 		sources.put(side, source);
+		save();
+	}
+
+	public synchronized Style style(Side side)
+	{
+		return styles.get(side);
+	}
+
+	public synchronized void setStyle(Side side, Style style)
+	{
+		styles.put(side, style);
 		save();
 	}
 
@@ -108,6 +124,7 @@ public final class Settings
 		for (Map.Entry<Side, Source> e : sources.entrySet())
 		{
 			p.setProperty(e.getKey().label() + ".source", e.getValue().name().toLowerCase());
+			p.setProperty(e.getKey().label() + ".style", styles.get(e.getKey()).name().toLowerCase());
 		}
 		p.setProperty("brightness", Integer.toString(brightness));
 		try

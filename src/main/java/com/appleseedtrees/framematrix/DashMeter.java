@@ -30,11 +30,18 @@ final class DashMeter
 		return (int) Math.round(Math.max(0, Math.min(1, used)) * SEGMENTS);
 	}
 
+	/** Memory-style call: the number is the percentage. */
+	static byte[] render(double used, double seconds)
+	{
+		return render(used, (int) Math.min(99, Math.round(Math.max(0, used) * 100)), seconds);
+	}
+
 	/**
-	 * @param used    0..1
+	 * @param used    bar fill, 0..1
+	 * @param number  two-digit readout, 0..99, or -1 for dashes
 	 * @param seconds animation time, for the warning blink
 	 */
-	static byte[] render(double used, double seconds)
+	static byte[] render(double used, int number, double seconds)
 	{
 		byte[] img = new byte[Frame.PIXELS];
 		int lit = litSegments(used);
@@ -53,11 +60,14 @@ final class DashMeter
 				}
 			}
 		}
-		int percent = (int) Math.min(99, Math.round(Math.max(0, used) * 100));
 		boolean blinkOff = used >= 0.9 && (long) Math.floor(seconds * 2) % 2 == 1;
-		if (!blinkOff)
+		if (number < 0)
 		{
-			Digits.drawPair(img, percent, 0, 2, 255);
+			Digits.drawDashes(img, 0, 2, 255);
+		}
+		else if (!blinkOff)
+		{
+			Digits.drawPair(img, Math.min(99, number), 0, 2, 255);
 		}
 		return img;
 	}
