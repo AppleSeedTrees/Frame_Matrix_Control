@@ -45,7 +45,23 @@ public class CompositorTest
 	private final TestClock clock = new TestClock();
 	private final Settings settings = new Settings(null);
 	private final DisplayManager displays = new DisplayManager(ArrayList::new, new SideMap(null));
-	private final Compositor compositor = new Compositor(displays, settings, clock);
+	private double cpu = 0.5;
+	private double memory = 0.4;
+	private final SystemStats stats = new SystemStats()
+	{
+		@Override
+		public double cpu()
+		{
+			return cpu;
+		}
+
+		@Override
+		public double memory()
+		{
+			return memory;
+		}
+	};
+	private final Compositor compositor = new Compositor(displays, settings, stats, clock);
 
 	private static byte[] filled(int level)
 	{
@@ -98,6 +114,20 @@ public class CompositorTest
 		compositor.tick();
 		assertArrayEquals(ClockFace.render(LocalTime.of(12, 34, 56)), compositor.snapshot().left);
 		assertFalse(anyLit(compositor.snapshot().right));
+	}
+
+	@Test
+	public void cpuAndMemorySidesEaseTowardTheReadings()
+	{
+		settings.setSource(Side.LEFT, Source.CPU);
+		settings.setSource(Side.RIGHT, Source.MEMORY);
+		for (int i = 0; i < 60; i++)
+		{
+			clock.millis += Compositor.TICK_MS;
+			compositor.tick();
+		}
+		assertTrue(anyLit(compositor.snapshot().left));
+		assertArrayEquals(DashMeter.render(0.4, clock.millis / 1000.0), compositor.snapshot().right);
 	}
 
 	@Test

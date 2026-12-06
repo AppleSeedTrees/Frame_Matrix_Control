@@ -93,7 +93,8 @@ public final class Main
 	{
 		Settings settings = new Settings(Settings.defaultFile());
 		DisplayManager displays = new DisplayManager(ModuleScanner::openAll, sideMap);
-		Compositor compositor = new Compositor(displays, settings, Clock.systemDefaultZone());
+		OshiStats stats = new OshiStats();
+		Compositor compositor = new Compositor(displays, settings, stats, Clock.systemDefaultZone());
 		MainWindow[] window = new MainWindow[1];
 		boolean gui = !GraphicsEnvironment.isHeadless();
 		Runnable show = () -> SwingUtilities.invokeLater(() ->
@@ -120,6 +121,7 @@ public final class Main
 			return;
 		}
 		displays.start();
+		stats.start();
 		compositor.start();
 		server.start();
 		if (gui)
@@ -140,6 +142,7 @@ public final class Main
 		Runtime.getRuntime().addShutdownHook(new Thread(() ->
 		{
 			compositor.close();
+			stats.close();
 			server.close();
 			displays.close();
 			done.countDown();

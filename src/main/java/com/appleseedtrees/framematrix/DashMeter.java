@@ -1,0 +1,58 @@
+package com.appleseedtrees.framematrix;
+
+/**
+ * Memory use in the style of a 90s car's digital dashboard: a two-digit
+ * percentage at the top, and under it a stack of segments, each flush to the
+ * right edge and longer than the one below, so the lit segments form a wedge
+ * that widens to the left as it climbs. Unlit segments glow faintly, like an
+ * LCD's unpowered segments. Above 90 % the readout blinks.
+ */
+final class DashMeter
+{
+	static final int SEGMENTS = 11;
+	/** Bottom row of the lowest segment. Segments are one row tall with a one-row gap. */
+	private static final int BASE_ROW = Frame.HEIGHT - 1;
+	private static final int LIT = 230;
+	private static final int GHOST = 1;
+
+	private DashMeter()
+	{
+	}
+
+	/** Columns lit by segment i (0 = bottom): 1 at the bottom, the full 9 at the top. */
+	static int segmentLength(int i)
+	{
+		return 1 + (int) Math.round(i * (Frame.WIDTH - 1) / (double) (SEGMENTS - 1));
+	}
+
+	static int litSegments(double used)
+	{
+		return (int) Math.round(Math.max(0, Math.min(1, used)) * SEGMENTS);
+	}
+
+	/**
+	 * @param used    0..1
+	 * @param seconds animation time, for the warning blink
+	 */
+	static byte[] render(double used, double seconds)
+	{
+		byte[] img = new byte[Frame.PIXELS];
+		int lit = litSegments(used);
+		for (int i = 0; i < SEGMENTS; i++)
+		{
+			int y = BASE_ROW - 2 * i;
+			int level = i < lit ? LIT : GHOST;
+			for (int x = Frame.WIDTH - segmentLength(i); x < Frame.WIDTH; x++)
+			{
+				img[Frame.index(x, y)] = (byte) level;
+			}
+		}
+		int percent = (int) Math.min(99, Math.round(Math.max(0, used) * 100));
+		boolean blinkOff = used >= 0.9 && (long) Math.floor(seconds * 2) % 2 == 1;
+		if (!blinkOff)
+		{
+			Digits.drawPair(img, percent, 0, 2, 255);
+		}
+		return img;
+	}
+}

@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -37,6 +38,7 @@ public final class DisplayManager implements AutoCloseable
 	});
 
 	private final Map<Side, MatrixDevice> devices = new EnumMap<>(Side.class);
+	private final AtomicReference<Frame> pending = new AtomicReference<>();
 	/** Port of each connected side, for the window. Replaced whole on the I/O thread. */
 	private volatile Map<Side, String> ports = new EnumMap<>(Side.class);
 	private Frame current;
@@ -58,10 +60,23 @@ public final class DisplayManager implements AutoCloseable
 		io.scheduleWithFixedDelay(this::tick, 1, 1, TimeUnit.SECONDS);
 	}
 
-	/** Queue a frame to show. */
+	/**
+	 * Queue a frame to show. If the modules are still busy with an earlier one,
+	 * the newer frame replaces it, so a slow USB link never builds up a backlog.
+	 */
 	public void submit(Frame frame)
 	{
-		io.execute(() -> apply(frame));
+		if (pending.getAndSet(frame) == null)
+		{
+			io.execute(() ->
+			{
+				Frame next = pending.getAndSet(null);
+				if (next != null)
+				{
+					apply(next);
+				}
+			});
+		}
 	}
 
 	/** Nothing to show: sleep now. */
@@ -69,6 +84,7 @@ public final class DisplayManager implements AutoCloseable
 	{
 		io.execute(() ->
 		{
+			pending.set(null);
 			current = null;
 			sleepAll();
 		});

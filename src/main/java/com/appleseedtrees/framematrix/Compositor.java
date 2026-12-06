@@ -17,7 +17,8 @@ public final class Compositor implements FrameSink, AutoCloseable
 {
 	private static final Logger log = Logger.getLogger(Compositor.class.getName());
 
-	static final long TICK_MS = 250;
+	/** 10 frames a second: smooth enough for the flames, within what the USB link keeps up with. */
+	static final long TICK_MS = 100;
 	/** An app that has sent nothing for this long counts as gone. The RuneLite plugin resends every 10 s. */
 	static final long APP_TIMEOUT_MS = 30_000;
 	static final long IDENTIFY_MS = 4_000;
@@ -46,6 +47,7 @@ public final class Compositor implements FrameSink, AutoCloseable
 
 	private final DisplayManager displays;
 	private final Settings settings;
+	private final SystemStats stats;
 	private final Clock clock;
 	private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(r ->
 	{
@@ -60,11 +62,15 @@ public final class Compositor implements FrameSink, AutoCloseable
 	private volatile Snapshot snapshot = new Snapshot(new byte[Frame.PIXELS], new byte[Frame.PIXELS],
 		Shading.DEFAULT_PEAK, false);
 	private boolean dark = true;
+	/** Eased readings, so bars glide instead of jumping every half second. */
+	private double cpu;
+	private double memory;
 
-	public Compositor(DisplayManager displays, Settings settings, Clock clock)
+	public Compositor(DisplayManager displays, Settings settings, SystemStats stats, Clock clock)
 	{
 		this.displays = displays;
 		this.settings = settings;
+		this.stats = stats;
 		this.clock = clock;
 	}
 
@@ -118,6 +124,8 @@ public final class Compositor implements FrameSink, AutoCloseable
 	{
 		long now = clock.millis();
 		boolean app = appSending();
+		cpu += (stats.cpu() - cpu) * 0.25;
+		memory += (stats.memory() - memory) * 0.3;
 		byte[] left;
 		byte[] right;
 		if (now < identifyUntil)
@@ -153,6 +161,10 @@ public final class Compositor implements FrameSink, AutoCloseable
 		{
 			case APPS:
 				return app ? appFrame.imageFor(side) : null;
+			case CPU:
+				return FlameBar.render(cpu, clock.millis() / 1000.0);
+			case MEMORY:
+				return DashMeter.render(memory, clock.millis() / 1000.0);
 			case CLOCK:
 				return ClockFace.render(LocalTime.now(clock));
 			case OFF:
