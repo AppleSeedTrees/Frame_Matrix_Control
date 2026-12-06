@@ -1,4 +1,5 @@
 # systemd user service: starts Frame Matrix Control in the background when you log in.
+# Open the app again (java -jar ... with no options) to show its window.
 # Install:
 #   mkdir -p ~/.local/share/frame-matrix-control ~/.config/systemd/user
 #   cp build/libs/frame-matrix-control-*-all.jar ~/.local/share/frame-matrix-control/frame-matrix-control.jar
@@ -10,7 +11,7 @@
 Description=Frame Matrix Control for the Framework 16 LED Matrix modules
 
 [Service]
-ExecStart=/usr/bin/env java -jar %h/.local/share/frame-matrix-control/frame-matrix-control.jar
+ExecStart=/usr/bin/env java -jar %h/.local/share/frame-matrix-control/frame-matrix-control.jar --background
 Restart=on-failure
 RestartSec=5
 

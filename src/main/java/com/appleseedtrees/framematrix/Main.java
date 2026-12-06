@@ -1,10 +1,17 @@
 package com.appleseedtrees.framematrix;
 
+import com.formdev.flatlaf.FlatDarkLaf;
+import java.awt.GraphicsEnvironment;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.logging.Logger;
+import javax.swing.SwingUtilities;
 
 /**
  * Frame Matrix Control: receives frames from local apps, such as the RuneLite plugin, on 127.0.0.1 and
@@ -23,12 +30,16 @@ public final class Main
 		System.setProperty("java.util.logging.SimpleFormatter.format", "%1$tT %4$s %5$s%6$s%n");
 		int port = FrameServer.DEFAULT_PORT;
 		String mode = "run";
+		boolean background = false;
 		for (int i = 0; i < args.length; i++)
 		{
 			switch (args[i])
 			{
 				case "--port":
 					port = Integer.parseInt(args[++i]);
+					break;
+				case "--background":
+					background = true;
 					break;
 				case "--list":
 					mode = "list";
@@ -63,46 +74,100 @@ public final class Main
 				swap(sideMap);
 				return;
 			default:
-				run(port, sideMap);
+				run(port, sideMap, background || GraphicsEnvironment.isHeadless());
 		}
 	}
 
 	private static void usage()
 	{
 		System.out.println("Usage: java -jar frame-matrix-control.jar [options]\n"
-			+ "  (no option)     run and wait for the RuneLite plugin\n"
+			+ "  (no option)     open the window and drive the modules\n"
+			+ "  --background    start without the window (open the app again to show it)\n"
 			+ "  --port N        listen on 127.0.0.1:N (default " + FrameServer.DEFAULT_PORT + ")\n"
 			+ "  --list          list the LED Matrix modules found\n"
 			+ "  --identify      show L and R on the modules for 5 seconds\n"
 			+ "  --swap-sides    swap which module is left and right, and remember it");
 	}
 
-	private static void run(int port, SideMap sideMap) throws IOException, InterruptedException
+	private static void run(int port, SideMap sideMap, boolean background) throws IOException, InterruptedException
 	{
+		Settings settings = new Settings(Settings.defaultFile());
 		DisplayManager displays = new DisplayManager(ModuleScanner::openAll, sideMap);
+		Compositor compositor = new Compositor(displays, settings, Clock.systemDefaultZone());
+		MainWindow[] window = new MainWindow[1];
+		boolean gui = !GraphicsEnvironment.isHeadless();
+		Runnable show = () -> SwingUtilities.invokeLater(() ->
+		{
+			if (window[0] != null)
+			{
+				window[0].showWindow();
+			}
+		});
 		FrameServer server;
 		try
 		{
-			server = new FrameServer(port, displays);
+			server = new FrameServer(port, displays, compositor, gui ? show : null);
 		}
 		catch (java.net.BindException e)
 		{
+			if (!background && askRunningCopyToShow(port))
+			{
+				System.out.println("Frame Matrix Control is already running; showing its window.");
+				return;
+			}
 			System.err.println("Port " + port + " is in use. Is Frame Matrix Control already running?");
 			System.exit(1);
 			return;
 		}
 		displays.start();
+		compositor.start();
 		server.start();
+		if (gui)
+		{
+			SwingUtilities.invokeLater(() ->
+			{
+				FlatDarkLaf.setup();
+				window[0] = new MainWindow(compositor, displays, settings, () -> System.exit(0));
+				if (!background)
+				{
+					window[0].showWindow();
+				}
+			});
+		}
 		log.info("Frame Matrix Control " + FrameServer.VERSION + " listening on 127.0.0.1:" + server.port());
 
 		CountDownLatch done = new CountDownLatch(1);
 		Runtime.getRuntime().addShutdownHook(new Thread(() ->
 		{
+			compositor.close();
 			server.close();
 			displays.close();
 			done.countDown();
 		}));
 		done.await();
+	}
+
+	/** Another copy is running: ask it to show its window. True if it answered. */
+	private static boolean askRunningCopyToShow(int port)
+	{
+		try
+		{
+			HttpURLConnection c = (HttpURLConnection) URI.create("http://127.0.0.1:" + port + "/app/show").toURL().openConnection();
+			c.setRequestMethod("POST");
+			c.setDoOutput(true);
+			c.setConnectTimeout(1000);
+			c.setReadTimeout(2000);
+			c.setRequestProperty("Content-Type", "application/octet-stream");
+			try (OutputStream out = c.getOutputStream())
+			{
+				out.write(new byte[0]);
+			}
+			return c.getResponseCode() == 204;
+		}
+		catch (IOException e)
+		{
+			return false;
+		}
 	}
 
 	private static void list(SideMap sideMap) throws IOException

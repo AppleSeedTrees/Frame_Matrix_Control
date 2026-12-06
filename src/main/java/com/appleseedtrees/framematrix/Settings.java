@@ -1,0 +1,126 @@
+package com.appleseedtrees.framematrix;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.Properties;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+/**
+ * The choices made in the window: what each side shows and how bright it is.
+ * Saved next to the side map in the app's config folder.
+ */
+public final class Settings
+{
+	private static final Logger log = Logger.getLogger(Settings.class.getName());
+
+	/** Brightness slider default. 48 % gives peak 51, the level Jay picked on real hardware. */
+	public static final int DEFAULT_BRIGHTNESS = 48;
+
+	private final Path file;
+	private final Map<Side, Source> sources = new EnumMap<>(Side.class);
+	private int brightness = DEFAULT_BRIGHTNESS;
+
+	public Settings(Path file)
+	{
+		this.file = file;
+		Properties p = new Properties();
+		if (file != null && Files.isRegularFile(file))
+		{
+			try (InputStream in = Files.newInputStream(file))
+			{
+				p.load(in);
+			}
+			catch (IOException e)
+			{
+				log.log(Level.WARNING, "Could not read " + file + ", using defaults", e);
+			}
+		}
+		for (Side side : Side.values())
+		{
+			sources.put(side, Source.parse(p.getProperty(side.label() + ".source"), Source.APPS));
+		}
+		try
+		{
+			brightness = clampBrightness(Integer.parseInt(p.getProperty("brightness", "" + DEFAULT_BRIGHTNESS).trim()));
+		}
+		catch (NumberFormatException e)
+		{
+			brightness = DEFAULT_BRIGHTNESS;
+		}
+	}
+
+	public static Path defaultFile()
+	{
+		return SideMap.defaultFile().resolveSibling("settings.properties");
+	}
+
+	public synchronized Source source(Side side)
+	{
+		return sources.get(side);
+	}
+
+	public synchronized void setSource(Side side, Source source)
+	{
+		sources.put(side, source);
+		save();
+	}
+
+	/** Brightness slider position, 1..100. */
+	public synchronized int brightness()
+	{
+		return brightness;
+	}
+
+	public synchronized void setBrightness(int value)
+	{
+		brightness = clampBrightness(value);
+		save();
+	}
+
+	/**
+	 * LED level for the brightest pixel. The slider moves along a gamma 2.2 curve,
+	 * so each step looks like the same change to the eye.
+	 */
+	public static int peakFor(int brightness)
+	{
+		double t = clampBrightness(brightness) / 100.0;
+		return Math.max(Shading.DEFAULT_FLOOR, (int) Math.round(255 * Math.pow(t, Shading.DEFAULT_GAMMA)));
+	}
+
+	private static int clampBrightness(int v)
+	{
+		return Math.max(1, Math.min(100, v));
+	}
+
+	private void save()
+	{
+		if (file == null)
+		{
+			return;
+		}
+		Properties p = new Properties();
+		for (Map.Entry<Side, Source> e : sources.entrySet())
+		{
+			p.setProperty(e.getKey().label() + ".source", e.getValue().name().toLowerCase());
+		}
+		p.setProperty("brightness", Integer.toString(brightness));
+		try
+		{
+			Files.createDirectories(file.getParent());
+			try (OutputStream out = Files.newOutputStream(file))
+			{
+				p.store(out, "Frame Matrix Control settings");
+			}
+		}
+		catch (IOException e)
+		{
+			log.log(Level.WARNING, "Could not save " + file, e);
+		}
+	}
+}

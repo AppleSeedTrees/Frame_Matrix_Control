@@ -1,0 +1,187 @@
+package com.appleseedtrees.framematrix;
+
+import java.awt.BorderLayout;
+import java.awt.Font;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
+import java.util.EnumMap;
+import java.util.Map;
+import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JSlider;
+import javax.swing.SwingConstants;
+import javax.swing.Timer;
+import javax.swing.WindowConstants;
+
+/**
+ * The app's window: a live preview of both modules, what each side shows,
+ * brightness, and the side controls. Closing it hides it; the displays keep
+ * running until Quit.
+ */
+final class MainWindow extends JFrame
+{
+	private final Compositor compositor;
+	private final DisplayManager displays;
+	private final Settings settings;
+	private final Runnable quit;
+
+	private final Map<Side, MatrixPreview> previews = new EnumMap<>(Side.class);
+	private final Map<Side, JLabel> portLabels = new EnumMap<>(Side.class);
+	private final JLabel brightnessLabel = new JLabel();
+	private final JLabel appStatus = new JLabel("No app is sending images right now.");
+	private boolean shownOnce;
+
+	MainWindow(Compositor compositor, DisplayManager displays, Settings settings, Runnable quit)
+	{
+		super("Frame Matrix Control");
+		this.compositor = compositor;
+		this.displays = displays;
+		this.settings = settings;
+		this.quit = quit;
+		setDefaultCloseOperation(WindowConstants.HIDE_ON_CLOSE);
+
+		JPanel content = new JPanel(new BorderLayout(0, 12));
+		content.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
+
+		JPanel sides = new JPanel(new GridBagLayout());
+		GridBagConstraints c = new GridBagConstraints();
+		c.insets = new Insets(0, 12, 0, 12);
+		c.anchor = GridBagConstraints.NORTH;
+		c.gridy = 0;
+		sides.add(sidePanel(Side.LEFT), c);
+		sides.add(sidePanel(Side.RIGHT), c);
+		content.add(sides, BorderLayout.CENTER);
+		content.add(controls(), BorderLayout.SOUTH);
+		setContentPane(content);
+		pack();
+		setLocationRelativeTo(null);
+
+		Timer refresh = new Timer(100, e -> refresh());
+		refresh.start();
+		refresh();
+	}
+
+	private JPanel sidePanel(Side side)
+	{
+		JPanel p = new JPanel(new GridBagLayout());
+		GridBagConstraints c = new GridBagConstraints();
+		c.gridx = 0;
+		c.gridy = GridBagConstraints.RELATIVE;
+		c.anchor = GridBagConstraints.CENTER;
+
+		JLabel title = new JLabel(side == Side.LEFT ? "Left module" : "Right module");
+		title.setFont(title.getFont().deriveFont(Font.BOLD, title.getFont().getSize2D() + 2f));
+		p.add(title, c);
+
+		JLabel port = new JLabel(" ");
+		portLabels.put(side, port);
+		c.insets = new Insets(0, 0, 8, 0);
+		p.add(port, c);
+
+		MatrixPreview preview = new MatrixPreview();
+		previews.put(side, preview);
+		c.insets = new Insets(0, 0, 10, 0);
+		p.add(preview, c);
+
+		c.insets = new Insets(0, 0, 4, 0);
+		p.add(new JLabel("Shows"), c);
+		JComboBox<Source> picker = new JComboBox<>(Source.values());
+		picker.setSelectedItem(settings.source(side));
+		picker.addActionListener(e -> settings.setSource(side, (Source) picker.getSelectedItem()));
+		c.insets = new Insets(0, 0, 0, 0);
+		c.fill = GridBagConstraints.HORIZONTAL;
+		p.add(picker, c);
+		return p;
+	}
+
+	private JPanel controls()
+	{
+		JPanel p = new JPanel();
+		p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+
+		JPanel brightness = new JPanel(new BorderLayout(8, 0));
+		brightness.add(brightnessLabel, BorderLayout.WEST);
+		JSlider slider = new JSlider(1, 100, settings.brightness());
+		slider.addChangeListener(e ->
+		{
+			settings.setBrightness(slider.getValue());
+			updateBrightnessLabel();
+		});
+		brightness.add(slider, BorderLayout.CENTER);
+		updateBrightnessLabel();
+		p.add(brightness);
+		p.add(Box.createVerticalStrut(8));
+
+		JPanel buttons = new JPanel();
+		JButton identify = new JButton("Identify");
+		identify.setToolTipText("Show L and R on the modules for a few seconds");
+		identify.addActionListener(e -> compositor.identify());
+		JButton swap = new JButton("Swap sides");
+		swap.setToolTipText("Use this if the left image shows on the right module");
+		swap.addActionListener(e -> displays.swapSides());
+		JButton quitButton = new JButton("Quit");
+		quitButton.setToolTipText("Turn the displays off and stop the app");
+		quitButton.addActionListener(e -> quit.run());
+		buttons.add(identify);
+		buttons.add(swap);
+		buttons.add(quitButton);
+		p.add(buttons);
+
+		appStatus.setHorizontalAlignment(SwingConstants.CENTER);
+		appStatus.setAlignmentX(CENTER_ALIGNMENT);
+		p.add(appStatus);
+		JLabel hint = new JLabel("Closing this window keeps the displays running. Open the app again to bring it back.");
+		hint.setFont(hint.getFont().deriveFont(hint.getFont().getSize2D() - 1f));
+		hint.setEnabled(false);
+		hint.setAlignmentX(CENTER_ALIGNMENT);
+		p.add(Box.createVerticalStrut(4));
+		p.add(hint);
+		return p;
+	}
+
+	private void updateBrightnessLabel()
+	{
+		brightnessLabel.setText("Brightness " + settings.brightness() + "%");
+	}
+
+	private void refresh()
+	{
+		if (!isShowing())
+		{
+			return;
+		}
+		Compositor.Snapshot snap = compositor.snapshot();
+		Map<Side, String> ports = displays.ports();
+		for (Side side : Side.values())
+		{
+			previews.get(side).setImage(snap.image(side));
+			String port = ports.get(side);
+			portLabels.get(side).setText(port == null ? "Not connected" : port);
+		}
+		appStatus.setText(snap.appSending ? "An app (RuneLite) is sending images." : "No app is sending images right now.");
+	}
+
+	/** Bring the window to the front. Call on the Swing thread. */
+	void showWindow()
+	{
+		boolean first = !shownOnce;
+		setVisible(true);
+		if (first)
+		{
+			// Some desktops report the title bar's size only once the window is on screen.
+			shownOnce = true;
+			pack();
+			setMinimumSize(getSize());
+		}
+		setExtendedState(NORMAL);
+		toFront();
+		requestFocus();
+	}
+}

@@ -22,7 +22,7 @@ public final class DisplayManager implements AutoCloseable
 
 	/** Resend the current frame this often, so the firmware's 60 s idle sleep never kicks in. */
 	static final long KEEPALIVE_MS = 20_000;
-	/** With no frame from the plugin for this long, put the modules to sleep. */
+	/** With no frame for this long, put the modules to sleep. */
 	static final long IDLE_SLEEP_MS = 30_000;
 	/** Look for modules again this often while one is missing. */
 	static final long RESCAN_MS = 5_000;
@@ -37,6 +37,8 @@ public final class DisplayManager implements AutoCloseable
 	});
 
 	private final Map<Side, MatrixDevice> devices = new EnumMap<>(Side.class);
+	/** Port of each connected side, for the window. Replaced whole on the I/O thread. */
+	private volatile Map<Side, String> ports = new EnumMap<>(Side.class);
 	private Frame current;
 	private Shading shading = Shading.defaults();
 	private long lastFrameAt;
@@ -56,13 +58,13 @@ public final class DisplayManager implements AutoCloseable
 		io.scheduleWithFixedDelay(this::tick, 1, 1, TimeUnit.SECONDS);
 	}
 
-	/** Queue a frame from the plugin. */
+	/** Queue a frame to show. */
 	public void submit(Frame frame)
 	{
 		io.execute(() -> apply(frame));
 	}
 
-	/** Plugin says it is shutting down or logged out: sleep now. */
+	/** Nothing to show: sleep now. */
 	public void clear()
 	{
 		io.execute(() ->
@@ -91,6 +93,41 @@ public final class DisplayManager implements AutoCloseable
 		{
 			return new ArrayList<>();
 		}
+	}
+
+	/** Port name of each connected module, by side. Safe to call from any thread. */
+	public Map<Side, String> ports()
+	{
+		return ports;
+	}
+
+	/** Swap which module is left and which is right, and remember it. */
+	public void swapSides()
+	{
+		io.execute(() ->
+		{
+			if (devices.isEmpty())
+			{
+				return;
+			}
+			List<MatrixDevice> all = new ArrayList<>(devices.values());
+			try
+			{
+				sideMap.saveSwapped(new EnumMap<>(devices));
+			}
+			catch (IOException e)
+			{
+				log.log(Level.WARNING, "Could not save the swapped sides", e);
+			}
+			Map<Side, MatrixDevice> assigned = sideMap.assign(all);
+			devices.clear();
+			devices.putAll(assigned);
+			publishPorts();
+			if (!sleeping)
+			{
+				draw(true);
+			}
+		});
 	}
 
 	public boolean isSleeping()
@@ -127,7 +164,7 @@ public final class DisplayManager implements AutoCloseable
 		}
 		if (now - lastFrameAt >= IDLE_SLEEP_MS)
 		{
-			log.info("No frames from RuneLite for " + IDLE_SLEEP_MS / 1000 + " s, sleeping the modules");
+			log.info("No frames for " + IDLE_SLEEP_MS / 1000 + " s, sleeping the modules");
 			sleepAll();
 			return;
 		}
@@ -191,6 +228,14 @@ public final class DisplayManager implements AutoCloseable
 		{
 			d.close();
 		}
+		publishPorts();
+	}
+
+	private void publishPorts()
+	{
+		Map<Side, String> p = new EnumMap<>(Side.class);
+		devices.forEach((side, d) -> p.put(side, d.portName()));
+		ports = p;
 	}
 
 	void rescan()
@@ -235,6 +280,7 @@ public final class DisplayManager implements AutoCloseable
 		}
 		devices.clear();
 		devices.putAll(assigned);
+		publishPorts();
 		for (MatrixDevice d : fresh)
 		{
 			if (!assigned.containsValue(d))
@@ -272,6 +318,7 @@ public final class DisplayManager implements AutoCloseable
 				sleepAll();
 				devices.values().forEach(MatrixDevice::close);
 				devices.clear();
+				publishPorts();
 			}).get(3, TimeUnit.SECONDS);
 		}
 		catch (Exception e)

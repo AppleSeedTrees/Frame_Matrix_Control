@@ -20,6 +20,8 @@ import java.util.concurrent.Executors;
  *   Content-Type {@code application/octet-stream}.</li>
  *   <li>{@code POST /clear}: put the modules to sleep.</li>
  *   <li>{@code GET /status}: JSON list of connected modules.</li>
+ *   <li>{@code POST /app/show}: bring the running app's window to the front. A second
+ *   copy of the app sends this, then exits.</li>
  * </ul>
  *
  * Requiring {@code application/octet-stream} on POSTs means a web page in a
@@ -29,18 +31,27 @@ import java.util.concurrent.Executors;
 public final class FrameServer implements AutoCloseable
 {
 	public static final int DEFAULT_PORT = 18765;
-	static final String VERSION = "0.1.0";
+	static final String VERSION = "0.2.0";
 
 	private final HttpServer server;
 	private final DisplayManager displays;
+	private final FrameSink sink;
+	private final Runnable onShow;
 
-	public FrameServer(int port, DisplayManager displays) throws IOException
+	/**
+	 * @param sink   where frames from apps go
+	 * @param onShow runs when another copy of the app asks to show the window; may be null
+	 */
+	public FrameServer(int port, DisplayManager displays, FrameSink sink, Runnable onShow) throws IOException
 	{
 		this.displays = displays;
+		this.sink = sink;
+		this.onShow = onShow;
 		server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 8);
 		server.createContext("/frame", this::frame);
 		server.createContext("/clear", this::clear);
 		server.createContext("/status", this::status);
+		server.createContext("/app/show", this::show);
 		server.setExecutor(Executors.newSingleThreadExecutor(r ->
 		{
 			Thread t = new Thread(r, "led-matrix-http");
@@ -76,7 +87,7 @@ public final class FrameServer implements AutoCloseable
 			reply(ex, 400, e.getMessage());
 			return;
 		}
-		displays.submit(frame);
+		sink.submit(frame);
 		reply(ex, 204, null);
 	}
 
@@ -87,7 +98,21 @@ public final class FrameServer implements AutoCloseable
 			return;
 		}
 		readBody(ex, 1024);
-		displays.clear();
+		sink.clear();
+		reply(ex, 204, null);
+	}
+
+	private void show(HttpExchange ex) throws IOException
+	{
+		if (!checkPost(ex))
+		{
+			return;
+		}
+		readBody(ex, 1024);
+		if (onShow != null)
+		{
+			onShow.run();
+		}
 		reply(ex, 204, null);
 	}
 
