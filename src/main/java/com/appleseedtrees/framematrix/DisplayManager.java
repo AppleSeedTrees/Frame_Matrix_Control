@@ -3,6 +3,7 @@ package com.appleseedtrees.framematrix;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
@@ -204,6 +205,9 @@ public final class DisplayManager implements AutoCloseable
 			return;
 		}
 		long now = clock.getAsLong();
+		// Write the modules in turn, one command each, then pause once: each module
+		// still gets its 5 ms between commands, and both update in the time of one.
+		Map<Side, MatrixDevice.Update> updates = new EnumMap<>(Side.class);
 		for (Side side : Side.values())
 		{
 			MatrixDevice d = devices.get(side);
@@ -212,19 +216,48 @@ public final class DisplayManager implements AutoCloseable
 				continue;
 			}
 			boolean due = force || now - lastWriteAt.getOrDefault(side, 0L) >= KEEPALIVE_MS;
-			try
+			MatrixDevice.Update u = d.prepare(current.imageFor(side), shading, due);
+			if (u != null)
 			{
-				if (d.show(current.imageFor(side), shading, due))
-				{
-					lastWriteAt.put(side, now);
-				}
-			}
-			catch (IOException e)
-			{
-				drop(side, e);
+				updates.put(side, u);
 			}
 		}
+		for (int i = 0; !updates.isEmpty() && i <= Frame.WIDTH; i++)
+		{
+			for (Iterator<Map.Entry<Side, MatrixDevice.Update>> it = updates.entrySet().iterator(); it.hasNext(); )
+			{
+				Map.Entry<Side, MatrixDevice.Update> e = it.next();
+				try
+				{
+					devices.get(e.getKey()).send(e.getValue().commands[i]);
+				}
+				catch (IOException ex)
+				{
+					it.remove();
+					drop(e.getKey(), ex);
+				}
+			}
+			pause();
+		}
+		for (Map.Entry<Side, MatrixDevice.Update> e : updates.entrySet())
+		{
+			e.getValue().done();
+			lastWriteAt.put(e.getKey(), now);
+		}
 	}
+
+	private static void pause()
+	{
+		try
+		{
+			Thread.sleep(MatrixDevice.WRITE_GAP_MS);
+		}
+		catch (InterruptedException e)
+		{
+			Thread.currentThread().interrupt();
+		}
+	}
+
 
 	private void sleepAll()
 	{

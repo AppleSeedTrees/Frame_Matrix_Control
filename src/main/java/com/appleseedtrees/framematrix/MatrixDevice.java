@@ -80,6 +80,27 @@ public final class MatrixDevice implements AutoCloseable
 	 */
 	public boolean show(byte[] image, Shading shading, boolean force) throws IOException
 	{
+		Update update = prepare(image, shading, force);
+		if (update == null)
+		{
+			return false;
+		}
+		for (byte[] cmd : update.commands)
+		{
+			write(cmd);
+		}
+		update.done();
+		return true;
+	}
+
+	/**
+	 * The commands that would show an image, without sending them, so several
+	 * modules can be written in turn and share one pause between commands.
+	 *
+	 * @return null if the module already shows this image and {@code force} is not set
+	 */
+	Update prepare(byte[] image, Shading shading, boolean force)
+	{
 		byte[] mapped = new byte[Frame.PIXELS];
 		for (int i = 0; i < Frame.PIXELS; i++)
 		{
@@ -87,8 +108,9 @@ public final class MatrixDevice implements AutoCloseable
 		}
 		if (!force && lastShown != null && Arrays.equals(mapped, lastShown))
 		{
-			return false;
+			return null;
 		}
+		byte[][] commands = new byte[Frame.WIDTH + 1][];
 		for (int x = 0; x < Frame.WIDTH; x++)
 		{
 			byte[] cmd = new byte[4 + Frame.HEIGHT];
@@ -97,11 +119,35 @@ public final class MatrixDevice implements AutoCloseable
 			cmd[2] = CMD_STAGE_COL;
 			cmd[3] = (byte) x;
 			System.arraycopy(mapped, x * Frame.HEIGHT, cmd, 4, Frame.HEIGHT);
-			write(cmd);
+			commands[x] = cmd;
 		}
-		write(new byte[]{0x32, (byte) 0xAC, CMD_FLUSH_COLS});
-		lastShown = mapped;
-		return true;
+		commands[Frame.WIDTH] = new byte[]{0x32, (byte) 0xAC, CMD_FLUSH_COLS};
+		return new Update(mapped, commands);
+	}
+
+	/** Send one command with no pause; the caller waits {@link #WRITE_GAP_MS} before this module's next one. */
+	void send(byte[] cmd) throws IOException
+	{
+		link.write(cmd);
+	}
+
+	/** A prepared image: its commands, and what the module shows once they are all sent. */
+	final class Update
+	{
+		final byte[][] commands;
+		private final byte[] mapped;
+
+		private Update(byte[] mapped, byte[][] commands)
+		{
+			this.mapped = mapped;
+			this.commands = commands;
+		}
+
+		/** Call after every command was sent. */
+		void done()
+		{
+			lastShown = mapped;
+		}
 	}
 
 	private void command(int id, byte... params) throws IOException
