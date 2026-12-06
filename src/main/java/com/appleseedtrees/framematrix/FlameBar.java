@@ -24,8 +24,21 @@ final class FlameBar
 	 */
 	static byte[] render(double load, double seconds)
 	{
-		load = Math.max(0, Math.min(1, load));
 		byte[] img = new byte[Frame.PIXELS];
+		renderInto(img, 0, W, load, seconds, false);
+		return img;
+	}
+
+	/**
+	 * Draw a flame bar into columns {@code x0 .. x0 + width - 1} of {@code img}.
+	 *
+	 * @param softEdges dim the bar's outer columns a little, so bars drawn side by
+	 *                  side in the compact view stay apart
+	 */
+	static void renderInto(byte[] img, int x0, int width, double load, double seconds, boolean softEdges)
+	{
+		load = Math.max(0, Math.min(1, load));
+		int x1 = x0 + width;
 		// The bar tops out a few rows below the edge, so the flames always have room to burn.
 		double top = HEADROOM + (H - HEADROOM) * (1 - load);
 		int firstBody = (int) Math.ceil(top);
@@ -35,16 +48,17 @@ final class FlameBar
 		{
 			double depth = (y - top) / Math.max(1.0, H - top);
 			int level = (int) Math.round(150 - 90 * depth);
-			for (int x = 0; x < W; x++)
+			for (int x = x0; x < x1; x++)
 			{
-				img[Frame.index(x, y)] = (byte) level;
+				boolean edge = softEdges && width > 2 && (x == x0 || x == x1 - 1);
+				img[Frame.index(x, y)] = (byte) (edge ? level * 3 / 5 : level);
 			}
 		}
 
 		// Flames: one tongue per column, each with its own rhythm, taller and wilder as the load climbs.
 		double amp = 2.5 + 6.5 * load * load;
 		long frame = (long) Math.floor(seconds * 12);
-		for (int x = 0; x < W; x++)
+		for (int x = x0; x < x1; x++)
 		{
 			double phase = hash(x, -1) * 6.283;
 			double n = 0.5
@@ -72,7 +86,7 @@ final class FlameBar
 		// Sparks above the flames when the CPU is very busy.
 		if (load > 0.8)
 		{
-			for (int x = 0; x < W; x++)
+			for (int x = x0; x < x1; x++)
 			{
 				if (hash(x + 31, frame) > 0.9)
 				{
@@ -84,7 +98,6 @@ final class FlameBar
 				}
 			}
 		}
-		return img;
 	}
 
 	/** Repeatable pseudo-random value in 0..1 for a column and animation frame. */

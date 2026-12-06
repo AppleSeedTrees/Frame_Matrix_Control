@@ -150,6 +150,24 @@ public class CompositorTest
 	}
 
 	@Test
+	public void compactAndRainDrawFromTheReadings()
+	{
+		settings.setSource(Side.LEFT, Source.COMPACT);
+		settings.setCompact(Side.LEFT, 0, Metric.CPU);
+		settings.setCompact(Side.LEFT, 1, Metric.TEMPERATURE);
+		settings.setSource(Side.RIGHT, Source.MEMORY);
+		settings.setStyle(Side.RIGHT, Style.RAIN);
+		for (int i = 0; i < 60; i++)
+		{
+			clock.millis += Compositor.TICK_MS;
+			compositor.tick();
+		}
+		double t = clock.millis / 1000.0;
+		assertArrayEquals(CompactBars.render(0.5, 0.5, t), compositor.snapshot().left);
+		assertArrayEquals(RainBar.render(0.4, t), compositor.snapshot().right);
+	}
+
+	@Test
 	public void missingSensorShowsDashes()
 	{
 		settings.setSource(Side.LEFT, Source.FAN);

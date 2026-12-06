@@ -25,6 +25,8 @@ public final class Settings
 	private final Path file;
 	private final Map<Side, Source> sources = new EnumMap<>(Side.class);
 	private final Map<Side, Style> styles = new EnumMap<>(Side.class);
+	/** The two readings each side shows in the compact view. */
+	private final Map<Side, Metric[]> compact = new EnumMap<>(Side.class);
 	private int brightness = DEFAULT_BRIGHTNESS;
 
 	public Settings(Path file)
@@ -49,6 +51,7 @@ public final class Settings
 			// Before styles existed, CPU always showed flames and memory a dashboard.
 			Style fallback = source == Source.CPU ? Style.FLAMES : Style.DASHBOARD;
 			styles.put(side, Style.parse(p.getProperty(side.label() + ".style"), fallback));
+			compact.put(side, parseCompact(p.getProperty(side.label() + ".compact"), side));
 		}
 		try
 		{
@@ -85,6 +88,42 @@ public final class Settings
 	{
 		styles.put(side, style);
 		save();
+	}
+
+	/** The reading in compact bar {@code slot} (0 = left bar, 1 = right bar). */
+	public synchronized Metric compact(Side side, int slot)
+	{
+		return compact.get(side)[slot];
+	}
+
+	public synchronized void setCompact(Side side, int slot, Metric metric)
+	{
+		compact.get(side)[slot] = metric;
+		save();
+	}
+
+	private static Metric[] parseCompact(String value, Side side)
+	{
+		Metric[] out = side == Side.LEFT
+			? new Metric[]{Metric.CPU, Metric.MEMORY}
+			: new Metric[]{Metric.TEMPERATURE, Metric.FAN};
+		if (value == null)
+		{
+			return out;
+		}
+		String[] parts = value.split(",");
+		for (int i = 0; i < Math.min(2, parts.length); i++)
+		{
+			try
+			{
+				out[i] = Metric.valueOf(parts[i].trim().toUpperCase());
+			}
+			catch (IllegalArgumentException e)
+			{
+				// keep the default
+			}
+		}
+		return out;
 	}
 
 	/** Brightness slider position, 1..100. */
@@ -125,6 +164,8 @@ public final class Settings
 		{
 			p.setProperty(e.getKey().label() + ".source", e.getValue().name().toLowerCase());
 			p.setProperty(e.getKey().label() + ".style", styles.get(e.getKey()).name().toLowerCase());
+			Metric[] c = compact.get(e.getKey());
+			p.setProperty(e.getKey().label() + ".compact", c[0].name().toLowerCase() + "," + c[1].name().toLowerCase());
 		}
 		p.setProperty("brightness", Integer.toString(brightness));
 		try

@@ -12,6 +12,7 @@ public enum Source
 	TEMPERATURE("CPU temperature", Metric.TEMPERATURE),
 	FAN("Fan speed", Metric.FAN),
 	NETWORK("Network traffic", Metric.NETWORK),
+	COMPACT("Compact: two readings", null),
 	CLOCK("Clock", null),
 	OFF("Off", null);
 
@@ -24,7 +25,7 @@ public enum Source
 		this.metric = metric;
 	}
 
-	/** The PC reading this source draws, or null for apps, the clock and off. */
+	/** The PC reading this source draws, or null for apps, compact, the clock and off. */
 	public Metric metric()
 	{
 		return metric;
