@@ -95,6 +95,8 @@ final class MainWindow extends JFrame
 		c.insets = new Insets(0, 0, 4, 0);
 		p.add(new JLabel("Shows"), c);
 		JComboBox<Source> picker = new JComboBox<>(Source.values());
+		// Show every choice without scrolling, so Compact and Off are easy to find.
+		picker.setMaximumRowCount(Source.values().length);
 		picker.setSelectedItem(settings.source(side));
 		c.insets = new Insets(0, 0, 6, 0);
 		c.fill = GridBagConstraints.HORIZONTAL;
