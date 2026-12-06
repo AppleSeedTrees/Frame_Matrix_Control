@@ -1,0 +1,6 @@
+# Gives the logged-in user access to the Framework 16 LED Matrix modules (USB 32AC:0020),
+# so there is no need to join the uucp or dialout group.
+# Install:
+#   sudo cp dist/70-frame-matrix-control.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload && sudo udevadm trigger
+SUBSYSTEM=="tty", ATTRS{idVendor}=="32ac", ATTRS{idProduct}=="0020", TAG+="uaccess"

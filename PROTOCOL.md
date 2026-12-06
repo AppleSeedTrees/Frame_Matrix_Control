@@ -1,0 +1,40 @@
+# Local API (pre-release)
+
+Clients, such as the RuneLite plugin, send HTTP requests to Frame Matrix Control at `http://127.0.0.1:18765` (the port is configurable on both sides). The app listens on the loopback address only. This is the protocol the first RuneLite plugin build uses; the paired `/v1/` API in the plan replaces it in milestone 4.
+
+| Request | Body | Reply |
+| --- | --- | --- |
+| `POST /frame` | 617-byte frame, `Content-Type: application/octet-stream` | `204` on success, `400` if malformed |
+| `POST /clear` | empty, `Content-Type: application/octet-stream` | `204`; the modules go to sleep |
+| `GET /status` | none | JSON: app version, sleeping flag, connected modules and their sides |
+
+POST requests must use `application/octet-stream`, so a web page cannot send frames without a CORS preflight, which the app never approves.
+
+## Frame format
+
+| Offset | Size | Meaning |
+| --- | --- | --- |
+| 0 | 2 | ASCII `LM` |
+| 2 | 1 | Version, currently `1` |
+| 3 | 1 | Peak brightness, 1-255 (0 = helper default of 51) |
+| 4 | 1 | Flags: bit 0 = swap left and right |
+| 5 | 306 | Left module image |
+| 311 | 306 | Right module image |
+
+Each image is 9 columns by 34 rows, column-major: byte `x * 34 + y`, with `y = 0` at the top. Values are logical levels: 0 is off, 1 is the dimmest lit shade, 255 is the peak.
+
+## Brightness
+
+The app keeps the module's own brightness at 255 and does all dimming itself:
+
+- level 0 stays off
+- levels 1-255 map to 3..peak along a gamma 2.2 curve, never decreasing
+
+These defaults (peak 51, floor 3, gamma 2.2) were picked on real hardware.
+
+## Module behaviour the app handles
+
+- One command per USB write with a 5 ms gap, because the firmware drops a second command in the same USB packet.
+- The current frame is resent every 20 s, because the firmware sleeps after 60 s without a command.
+- With no frame from any client for 30 s, the app puts the modules to sleep.
+- Modules are found by USB ID `32AC:0020` and rescanned every 5 s while one is missing.
