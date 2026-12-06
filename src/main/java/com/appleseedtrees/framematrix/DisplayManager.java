@@ -9,6 +9,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -44,7 +45,10 @@ public final class DisplayManager implements AutoCloseable
 	private Frame current;
 	private Shading shading = Shading.defaults();
 	private long lastFrameAt;
-	private long lastWriteAt;
+	/** When each side last had a frame written to it, for the keepalive. */
+	private final Map<Side, Long> lastWriteAt = new EnumMap<>(Side.class);
+	/** Clock, replaceable in tests. */
+	LongSupplier clock = System::currentTimeMillis;
 	private boolean sleeping = true;
 	private long lastScanAt;
 
@@ -155,7 +159,7 @@ public final class DisplayManager implements AutoCloseable
 
 	void apply(Frame frame)
 	{
-		long now = System.currentTimeMillis();
+		long now = clock.getAsLong();
 		lastFrameAt = now;
 		current = frame;
 		if (frame.peak() > 0 && frame.peak() != shading.peak())
@@ -169,7 +173,7 @@ public final class DisplayManager implements AutoCloseable
 
 	void tick()
 	{
-		long now = System.currentTimeMillis();
+		long now = clock.getAsLong();
 		if (devices.size() < 2 && now - lastScanAt >= RESCAN_MS)
 		{
 			rescan();
@@ -184,18 +188,22 @@ public final class DisplayManager implements AutoCloseable
 			sleepAll();
 			return;
 		}
-		if (now - lastWriteAt >= KEEPALIVE_MS)
-		{
-			draw(true);
-		}
+		draw(false);
 	}
 
+	/**
+	 * Write the current frame to each module. A module is skipped when it already
+	 * shows that image, unless {@code force} is set or it has gone
+	 * {@link #KEEPALIVE_MS} without a write: the firmware falls asleep after 60 s
+	 * without a command, so an unchanging image still has to be resent.
+	 */
 	private void draw(boolean force)
 	{
 		if (current == null)
 		{
 			return;
 		}
+		long now = clock.getAsLong();
 		for (Side side : Side.values())
 		{
 			MatrixDevice d = devices.get(side);
@@ -203,16 +211,19 @@ public final class DisplayManager implements AutoCloseable
 			{
 				continue;
 			}
+			boolean due = force || now - lastWriteAt.getOrDefault(side, 0L) >= KEEPALIVE_MS;
 			try
 			{
-				d.show(current.imageFor(side), shading, force);
+				if (d.show(current.imageFor(side), shading, due))
+				{
+					lastWriteAt.put(side, now);
+				}
 			}
 			catch (IOException e)
 			{
 				drop(side, e);
 			}
 		}
-		lastWriteAt = System.currentTimeMillis();
 	}
 
 	private void sleepAll()
@@ -256,7 +267,7 @@ public final class DisplayManager implements AutoCloseable
 
 	void rescan()
 	{
-		lastScanAt = System.currentTimeMillis();
+		lastScanAt = clock.getAsLong();
 		List<MatrixDevice> found;
 		try
 		{

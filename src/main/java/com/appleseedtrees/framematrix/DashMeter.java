@@ -3,14 +3,14 @@ package com.appleseedtrees.framematrix;
 /**
  * Memory use in the style of a 90s car's digital dashboard: a two-digit
  * percentage at the top, and under it a stack of segments, each flush to the
- * right edge and longer than the one below, so the lit segments form a wedge
- * that widens to the left as it climbs. Unlit segments glow faintly, like an
- * LCD's unpowered segments. Above 90 % the readout blinks.
+ * right edge and longer than the one below, so the lit segments form a solid
+ * wedge that widens to the left as it climbs. Unlit segments are thin and glow
+ * faintly, like an LCD's unpowered segments. Above 90 % the readout blinks.
  */
 final class DashMeter
 {
 	static final int SEGMENTS = 11;
-	/** Bottom row of the lowest segment. Segments are one row tall with a one-row gap. */
+	/** Bottom row of the lowest segment. Each segment has two rows: lit ones fill both, unlit ones show one. */
 	private static final int BASE_ROW = Frame.HEIGHT - 1;
 	private static final int LIT = 230;
 	private static final int GHOST = 1;
@@ -41,10 +41,16 @@ final class DashMeter
 		for (int i = 0; i < SEGMENTS; i++)
 		{
 			int y = BASE_ROW - 2 * i;
-			int level = i < lit ? LIT : GHOST;
+			boolean on = i < lit;
+			int level = on ? LIT : GHOST;
 			for (int x = Frame.WIDTH - segmentLength(i); x < Frame.WIDTH; x++)
 			{
 				img[Frame.index(x, y)] = (byte) level;
+				if (on)
+				{
+					// Lit segments are solid: they also fill the gap row above them.
+					img[Frame.index(x, y - 1)] = (byte) level;
+				}
 			}
 		}
 		int percent = (int) Math.min(99, Math.round(Math.max(0, used) * 100));
