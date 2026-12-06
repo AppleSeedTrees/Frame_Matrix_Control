@@ -1,0 +1,18 @@
+# systemd user service: starts Frame Matrix Control in the background when you log in.
+# Install:
+#   mkdir -p ~/.local/share/frame-matrix-control ~/.config/systemd/user
+#   cp build/libs/frame-matrix-control-*-all.jar ~/.local/share/frame-matrix-control/frame-matrix-control.jar
+#   cp dist/frame-matrix-control.service ~/.config/systemd/user/
+#   systemctl --user enable --now frame-matrix-control
+# If you used the old led-matrix-helper service, stop it first:
+#   systemctl --user disable --now led-matrix-helper
+[Unit]
+Description=Frame Matrix Control for the Framework 16 LED Matrix modules
+
+[Service]
+ExecStart=/usr/bin/env java -jar %h/.local/share/frame-matrix-control/frame-matrix-control.jar
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
