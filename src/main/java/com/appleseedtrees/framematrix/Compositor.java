@@ -172,7 +172,7 @@ public final class Compositor implements FrameSink, AutoCloseable
 		{
 			case COMPACT:
 				return CompactBars.render(fill(settings.compact(side, 0)), fill(settings.compact(side, 1)),
-					clock.millis() / 1000.0);
+					animationSeconds());
 			case APPS:
 				return app ? appFrame.imageFor(side) : null;
 			case CLOCK:
@@ -181,6 +181,15 @@ public final class Compositor implements FrameSink, AutoCloseable
 			default:
 				return null;
 		}
+	}
+
+	/**
+	 * Animation time, snapped to the nearest tick, so a timer that runs a little
+	 * early or late never skips or repeats a step (rain falls one row per tick).
+	 */
+	private double animationSeconds()
+	{
+		return Math.round(clock.millis() / (double) TICK_MS) * TICK_MS / 1000.0;
 	}
 
 	/** Eased bar fill for a metric, or 0 when this computer has no such sensor. */
@@ -193,7 +202,7 @@ public final class Compositor implements FrameSink, AutoCloseable
 	private byte[] drawMetric(Metric metric, Style style)
 	{
 		Reading r = stats.read(metric);
-		double seconds = clock.millis() / 1000.0;
+		double seconds = animationSeconds();
 		switch (style)
 		{
 			case FLAMES:

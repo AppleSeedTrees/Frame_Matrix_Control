@@ -6,12 +6,15 @@ package com.appleseedtrees.framematrix;
  */
 public enum Source
 {
-	APPS("From apps (RuneLite)", null),
+	APPS("Images from apps", null),
 	CPU("CPU usage", Metric.CPU),
 	MEMORY("Memory usage", Metric.MEMORY),
 	TEMPERATURE("CPU temperature", Metric.TEMPERATURE),
 	FAN("Fan speed", Metric.FAN),
 	NETWORK("Network traffic", Metric.NETWORK),
+	HITPOINTS("RuneLite: Hitpoints", Metric.HITPOINTS),
+	PRAYER("RuneLite: Prayer", Metric.PRAYER),
+	XP("RuneLite: XP to next level", Metric.XP),
 	COMPACT("Compact: two readings", null),
 	CLOCK("Clock", null),
 	OFF("Off", null);
