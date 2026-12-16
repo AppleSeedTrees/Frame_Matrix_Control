@@ -57,18 +57,24 @@ final class FlameBar
 	{
 		final int H = Math.max(1, Math.min(FlameBar.H, rows));
 		double scale = H / (double) FlameBar.H;
-		int headroom = H == FlameBar.H ? HEADROOM : Math.max(3, (int) Math.round(HEADROOM * scale));
 		load = Math.max(0, Math.min(1, load));
 		int x1 = x0 + width;
 		// The bar tops out a few rows below the edge, so the flames always have room to burn.
-		double top = headroom + (H - headroom) * (1 - load);
+		double top = top(load, H);
 		int firstBody = (int) Math.ceil(top);
 
-		// The bar: dim embers at the bottom, warmer toward the flames.
-		for (int y = Math.max(0, firstBody); y < H; y++)
+		// The bar: dim embers at the bottom, warmer toward the flames. The row the
+		// top passes through is lit by the part of it that the bar covers, so the
+		// bar glides instead of stepping a whole row.
+		for (int y = Math.max(0, firstBody - 1); y < H; y++)
 		{
-			double depth = (y - top) / Math.max(1.0, H - top);
-			int level = (int) Math.round(150 - 90 * depth);
+			double cover = Math.min(1.0, y + 1 - top);
+			if (cover <= 0)
+			{
+				continue;
+			}
+			double depth = Math.max(0, (y - top) / Math.max(1.0, H - top));
+			int level = (int) Math.round((150 - 90 * depth) * cover);
 			for (int x = x0; x < x1; x++)
 			{
 				boolean edge = softEdges && width > 2 && (x == x0 || x == x1 - 1);
@@ -88,20 +94,26 @@ final class FlameBar
 				+ 0.15 * Math.sin(seconds * 13.7 - x * 2.3 + phase)
 				+ 0.2 * (hash(x, frame) - 0.5) * 2;
 			double flame = amp * Math.max(0.3, Math.min(1.4, n + 0.35));
-			for (int k = 1; k <= Math.ceil(flame); k++)
+			// The tongue covers [top - flame, top); each row is lit by how much of it the tongue covers.
+			for (int y = (int) Math.floor(top - flame); y < firstBody; y++)
 			{
-				int y = firstBody - k;
 				if (y < 0)
 				{
-					break;
+					continue;
 				}
-				double part = Math.min(1.0, flame - (k - 1));
-				double fade = 1.0 - (k - 1) / flame;
-				int level = (int) Math.round((25 + 230 * fade) * part);
-				if (level > 0)
+				double cover = Math.min(y + 1, top) - Math.max(y, top - flame);
+				if (cover <= 0)
 				{
-					img[Frame.index(x, y)] = (byte) Math.max(img[Frame.index(x, y)] & 0xFF, level);
+					continue;
 				}
+				double fromBase = top - (y + 0.5);
+				double fade = Math.max(0, Math.min(1, 1.0 - fromBase / flame));
+				int level = (int) Math.round((25 + 230 * fade) * cover);
+				int i = Frame.index(x, y);
+				// The row the top passes through holds both the bar and the tongue's base.
+				int below = img[i] & 0xFF;
+				int sum = y == firstBody - 1 ? below + level : Math.max(below, level);
+				img[i] = (byte) Math.min(255, sum);
 			}
 		}
 
@@ -120,6 +132,18 @@ final class FlameBar
 				}
 			}
 		}
+	}
+
+	/**
+	 * Where a bar of this load tops out, as a fractional row in a panel of
+	 * {@code rows} rows. The peak line uses it too.
+	 */
+	static double top(double load, int rows)
+	{
+		int h = Math.max(1, Math.min(H, rows));
+		int headroom = h == H ? HEADROOM : Math.max(3, (int) Math.round(HEADROOM * h / (double) H));
+		load = Math.max(0, Math.min(1, load));
+		return headroom + (h - headroom) * (1 - load);
 	}
 
 	/** Repeatable pseudo-random value in 0..1 for a column and animation frame. */

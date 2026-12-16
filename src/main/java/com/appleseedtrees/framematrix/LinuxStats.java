@@ -63,9 +63,17 @@ public final class LinuxStats implements SystemStats, AutoCloseable
 	private long lastRx = -1;
 	private long lastTx = -1;
 	private long lastDisk = -1;
+	private long lastRead = -1;
+	private long lastWritten = -1;
+	/** Busy and total jiffies per logical CPU at the last poll, from /proc/stat. */
+	private long[] lastBusy = new long[0];
+	private long[] lastTotal = new long[0];
+	private volatile double[] coreLoads = new double[0];
 	private final Scales.Network down = new Scales.Network();
 	private final Scales.Network up = new Scales.Network();
 	private final Scales.Disk disk = new Scales.Disk();
+	private final Scales.Disk diskRead = new Scales.Disk();
+	private final Scales.Disk diskWrite = new Scales.Disk();
 
 	public LinuxStats()
 	{
@@ -128,6 +136,16 @@ public final class LinuxStats implements SystemStats, AutoCloseable
 		return dischargingPercent;
 	}
 
+	/**
+	 * Load of each logical CPU (thread) since the last poll, 0..1, in the
+	 * kernel's order (cpu0, cpu1, ...), or an empty array before the second poll
+	 * or where {@code /proc/stat} is missing.
+	 */
+	public double[] coreLoads()
+	{
+		return coreLoads.clone();
+	}
+
 	/** Take every reading once. Package-private for tests. */
 	synchronized void poll()
 	{
@@ -139,6 +157,7 @@ public final class LinuxStats implements SystemStats, AutoCloseable
 		wifi(next);
 		disk(next, now, dt);
 		cpuClock(next);
+		cores();
 		lastAt = now;
 		readings = next;
 	}
@@ -322,6 +341,8 @@ public final class LinuxStats implements SystemStats, AutoCloseable
 		if (stats == null)
 		{
 			next.put(Metric.DISK_IO, Reading.unavailable("No disk readings"));
+			next.put(Metric.DISK_READ, Reading.unavailable("No disk readings"));
+			next.put(Metric.DISK_WRITE, Reading.unavailable("No disk readings"));
 		}
 		else
 		{
@@ -342,6 +363,12 @@ public final class LinuxStats implements SystemStats, AutoCloseable
 			double bps = rate(bytes, lastDisk, dt);
 			lastDisk = bytes;
 			next.put(Metric.DISK_IO, disk.update(now, bps));
+			double readBps = rate(read * SECTOR_BYTES, lastRead, dt);
+			double writeBps = rate(written * SECTOR_BYTES, lastWritten, dt);
+			lastRead = read * SECTOR_BYTES;
+			lastWritten = written * SECTOR_BYTES;
+			next.put(Metric.DISK_READ, labelled(diskRead.update(now, readBps), "Read"));
+			next.put(Metric.DISK_WRITE, labelled(diskWrite.update(now, writeBps), "Write"));
 		}
 		long[] space = diskSpace.get();
 		long total = space == null ? -1 : space[0];
@@ -364,6 +391,58 @@ public final class LinuxStats implements SystemStats, AutoCloseable
 	{
 		return !name.isEmpty() && !name.contains("/")
 			&& Files.exists(sys.resolve("block").resolve(name).resolve("device"));
+	}
+
+	// ---- per-core load -----------------------------------------------------------
+
+	/**
+	 * Per-thread load from the {@code cpuN} lines of {@code /proc/stat}: the
+	 * share of the time since the last poll that each CPU was not idle.
+	 */
+	private void cores()
+	{
+		String stat = text(proc.resolve("stat"));
+		if (stat == null)
+		{
+			coreLoads = new double[0];
+			return;
+		}
+		List<long[]> found = new ArrayList<>();
+		for (String line : stat.split("\n"))
+		{
+			String[] f = line.trim().split("\\s+");
+			// cpuN user nice system idle iowait irq softirq steal ...; the plain "cpu" line is the total.
+			if (f.length < 5 || !f[0].startsWith("cpu") || f[0].length() == 3)
+			{
+				continue;
+			}
+			long total = 0;
+			for (int i = 1; i < Math.min(f.length, 9); i++)
+			{
+				total += parse(f[i]);
+			}
+			long idle = parse(f[4]) + (f.length > 5 ? parse(f[5]) : 0);
+			found.add(new long[]{total - idle, total});
+		}
+		int n = found.size();
+		long[] busy = new long[n];
+		long[] total = new long[n];
+		double[] loads = new double[n];
+		boolean comparable = lastTotal.length == n;
+		for (int i = 0; i < n; i++)
+		{
+			busy[i] = found.get(i)[0];
+			total[i] = found.get(i)[1];
+			if (comparable)
+			{
+				long dt = total[i] - lastTotal[i];
+				long db = busy[i] - lastBusy[i];
+				loads[i] = dt <= 0 ? 0 : Math.max(0, Math.min(1, db / (double) dt));
+			}
+		}
+		lastBusy = busy;
+		lastTotal = total;
+		coreLoads = comparable ? loads : new double[0];
 	}
 
 	// ---- CPU clock -------------------------------------------------------------

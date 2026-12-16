@@ -104,4 +104,33 @@ final class DashMeter
 		}
 		return img;
 	}
+
+	/** Lit level of the segment that marks a recent peak: well above an unlit segment, well below a lit one. */
+	static final int PEAK = 70;
+
+	/**
+	 * Mark the highest segment of a recent peak on a dashboard drawn by
+	 * {@link #render} (when {@code rows} is the full height) or by
+	 * {@link #renderShort}, if that segment isn't lit already.
+	 */
+	static void markPeak(byte[] img, double peak, int rows)
+	{
+		boolean full = rows >= Frame.HEIGHT;
+		int segments = full ? SEGMENTS : Math.max(2, rows - Digits.HEIGHT - 1);
+		int i = (int) Math.round(Math.max(0, Math.min(1, peak)) * segments) - 1;
+		if (i < 0)
+		{
+			return;
+		}
+		int y = full ? BASE_ROW - 2 * i : rows - 1 - i;
+		int length = full ? segmentLength(i) : 1 + (int) Math.round(i * (Frame.WIDTH - 1) / (double) (segments - 1));
+		for (int x = Frame.WIDTH - length; x < Frame.WIDTH; x++)
+		{
+			int k = Frame.index(x, y);
+			if ((img[k] & 0xFF) < PEAK)
+			{
+				img[k] = (byte) PEAK;
+			}
+		}
+	}
 }

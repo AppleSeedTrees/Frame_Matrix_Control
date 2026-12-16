@@ -29,6 +29,8 @@ public enum Metric
 	WIFI("Wi-Fi signal", "%", Origin.LINUX),
 	DISK_IO("Disk activity", "% of scale", Origin.LINUX),
 	DISK_SPACE("Disk used", "%", Origin.LINUX),
+	DISK_READ("Disk read", "% of scale", Origin.LINUX),
+	DISK_WRITE("Disk write", "% of scale", Origin.LINUX),
 	/** Average clock of all cores; the dashboard shows hundreds of MHz. */
 	CPU_CLOCK("CPU clock", "00 MHz", Origin.LINUX);
 

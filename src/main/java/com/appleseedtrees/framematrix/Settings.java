@@ -25,6 +25,9 @@ public final class Settings
 	private final Path file;
 	private final Map<Side, Source> sources = new EnumMap<>(Side.class);
 	private final Map<Side, Style> styles = new EnumMap<>(Side.class);
+	/** Per side: an icon at the top of the bar, and a line at the last half minute's peak. */
+	private final Map<Side, Boolean> icons = new EnumMap<>(Side.class);
+	private final Map<Side, Boolean> peakLines = new EnumMap<>(Side.class);
 	/** The two readings each side shows in the compact view. */
 	private final Map<Side, Metric[]> compact = new EnumMap<>(Side.class);
 	private int brightness = DEFAULT_BRIGHTNESS;
@@ -65,6 +68,8 @@ public final class Settings
 			// Before styles existed, CPU always showed flames and memory a dashboard.
 			Style fallback = source == Source.CPU ? Style.FLAMES : Style.DASHBOARD;
 			styles.put(side, Style.parse(p.getProperty(side.label() + ".style"), fallback));
+			icons.put(side, "true".equalsIgnoreCase(p.getProperty(side.label() + ".icon", "false").trim()));
+			peakLines.put(side, "true".equalsIgnoreCase(p.getProperty(side.label() + ".peak", "false").trim()));
 			compact.put(side, parseCompact(p.getProperty(side.label() + ".compact"), side));
 		}
 		try
@@ -220,6 +225,30 @@ public final class Settings
 		return styles.get(side);
 	}
 
+	/** Whether this side's bar has its reading's icon at the top. */
+	public synchronized boolean icon(Side side)
+	{
+		return icons.get(side);
+	}
+
+	public synchronized void setIcon(Side side, boolean on)
+	{
+		icons.put(side, on);
+		save();
+	}
+
+	/** Whether this side marks the highest value of the last half minute. */
+	public synchronized boolean peakLine(Side side)
+	{
+		return peakLines.get(side);
+	}
+
+	public synchronized void setPeakLine(Side side, boolean on)
+	{
+		peakLines.put(side, on);
+		save();
+	}
+
 	public synchronized void setStyle(Side side, Style style)
 	{
 		styles.put(side, style);
@@ -312,6 +341,8 @@ public final class Settings
 		{
 			p.setProperty(e.getKey().label() + ".source", e.getValue().name().toLowerCase());
 			p.setProperty(e.getKey().label() + ".style", styles.get(e.getKey()).name().toLowerCase());
+			p.setProperty(e.getKey().label() + ".icon", Boolean.toString(icons.get(e.getKey())));
+			p.setProperty(e.getKey().label() + ".peak", Boolean.toString(peakLines.get(e.getKey())));
 			Metric[] c = compact.get(e.getKey());
 			p.setProperty(e.getKey().label() + ".compact", c[0].name().toLowerCase() + "," + c[1].name().toLowerCase());
 		}
