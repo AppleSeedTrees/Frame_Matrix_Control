@@ -22,6 +22,15 @@ final class RainBar
 	{
 	}
 
+	/** The water's resting surface for a fill, as a fractional row in a panel of {@code rows} rows. */
+	static double level(double fill, int rows)
+	{
+		int h = Math.max(4, Math.min(H, rows));
+		int headroom = h == H ? HEADROOM : Math.max(2, (int) Math.round(HEADROOM * h / (double) H));
+		fill = Math.max(0, Math.min(1, fill));
+		return headroom + (h - headroom - 1) * (1 - fill);
+	}
+
 	/** Drops falling at a time: one in a drizzle, eight when full. */
 	static int dropCount(double fill)
 	{
@@ -40,10 +49,9 @@ final class RainBar
 	static byte[] render(double fill, double seconds, int rows)
 	{
 		final int H = Math.max(4, Math.min(RainBar.H, rows));
-		int headroom = H == RainBar.H ? HEADROOM : Math.max(2, (int) Math.round(HEADROOM * H / (double) RainBar.H));
 		fill = Math.max(0, Math.min(1, fill));
 		byte[] img = new byte[Frame.PIXELS];
-		double level = headroom + (H - headroom - 1) * (1 - fill);
+		double level = level(fill, H);
 
 		// Water: the surface rides a slow swell across the columns, two rows deep.
 		int[] surface = new int[W];

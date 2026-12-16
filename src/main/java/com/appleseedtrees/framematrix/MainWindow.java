@@ -118,6 +118,21 @@ final class MainWindow extends JFrame
 		style.addActionListener(e -> settings.setStyle(side, (Style) style.getSelectedItem()));
 		stylePickers.put(side, style);
 
+		// Under the style: an icon at the top of the bar, and a line at the recent peak.
+		javax.swing.JCheckBox icon = new javax.swing.JCheckBox("Icon", settings.icon(side));
+		icon.setToolTipText("Show the reading's icon at the top of the module, so you can tell what the bar is without the window");
+		icon.addActionListener(e -> settings.setIcon(side, icon.isSelected()));
+		javax.swing.JCheckBox peakLine = new javax.swing.JCheckBox("Peak line", settings.peakLine(side));
+		peakLine.setToolTipText("A dim line at the highest value of the last 30 seconds (the waterfall already shows its history)");
+		peakLine.addActionListener(e -> settings.setPeakLine(side, peakLine.isSelected()));
+		JPanel styleCard = new JPanel(new BorderLayout(0, 2));
+		styleCard.add(style, BorderLayout.NORTH);
+		JPanel extras = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
+		extras.add(icon);
+		extras.add(Box.createHorizontalStrut(12));
+		extras.add(peakLine);
+		styleCard.add(extras, BorderLayout.SOUTH);
+
 		// Compact view: one picker per bar, side by side.
 		JPanel compactRow = new JPanel(new java.awt.GridLayout(1, 2, 6, 0));
 		for (int slot = 0; slot < 2; slot++)
@@ -133,7 +148,7 @@ final class MainWindow extends JFrame
 		// The row under "Shows" holds the style picker or the compact pickers.
 		java.awt.CardLayout cards = new java.awt.CardLayout();
 		JPanel options = new JPanel(cards);
-		options.add(style, "style");
+		options.add(styleCard, "style");
 		options.add(compactRow, "compact");
 		c.insets = new Insets(0, 0, 4, 0);
 		p.add(options, c);
@@ -143,7 +158,10 @@ final class MainWindow extends JFrame
 			Source chosen = settings.source(side);
 			cards.show(options, chosen == Source.COMPACT ? "compact" : "style");
 			style.setEnabled(chosen.metric() != null || chosen == Source.GPU_SPLIT);
+			icon.setEnabled(chosen.metric() != null);
+			peakLine.setEnabled(chosen.metric() != null && settings.style(side) != Style.WATERFALL);
 		};
+		style.addActionListener(e -> showOptions.run());
 		picker.addActionListener(e ->
 		{
 			settings.setSource(side, (Source) picker.getSelectedItem());
@@ -380,6 +398,16 @@ final class MainWindow extends JFrame
 				Reading d = compositor.reading(Metric.GPU_DISCRETE);
 				Reading i = compositor.reading(Metric.GPU_INTEGRATED);
 				text = Metric.GPU_DISCRETE.brief(d) + "  |  " + Metric.GPU_INTEGRATED.brief(i);
+			}
+			else if (source == Source.MIRROR_NETWORK || source == Source.MIRROR_DISK)
+			{
+				Metric up = source == Source.MIRROR_NETWORK ? Metric.NETWORK_UP : Metric.DISK_WRITE;
+				Metric down = source == Source.MIRROR_NETWORK ? Metric.NETWORK_DOWN : Metric.DISK_READ;
+				text = compositor.reading(up).text + "  |  " + compositor.reading(down).text;
+			}
+			else if (source == Source.CORES)
+			{
+				text = compositor.coresText();
 			}
 			else if (source == Source.COMPACT)
 			{

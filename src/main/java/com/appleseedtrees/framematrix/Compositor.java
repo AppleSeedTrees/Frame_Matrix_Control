@@ -82,6 +82,12 @@ public final class Compositor implements FrameSink, AutoCloseable
 	static final long HISTORY_MS = 1_000;
 	private final Map<Metric, History> histories = new EnumMap<>(Metric.class);
 	private long nextSample = Long.MIN_VALUE;
+	/** Per-thread CPU loads; set by the app, empty in tests unless a test sets it. */
+	private volatile java.util.function.Supplier<double[]> cores = () -> new double[0];
+	/** Twice a second, the per-thread loads for the heatmap, newest first. */
+	static final long CORE_SAMPLE_MS = 500;
+	private final java.util.ArrayDeque<double[]> coreHistory = new java.util.ArrayDeque<>();
+	private long nextCoreSample = Long.MIN_VALUE;
 
 	public Compositor(DisplayManager displays, Settings settings, SystemStats stats, Clock clock)
 	{
@@ -96,6 +102,12 @@ public final class Compositor implements FrameSink, AutoCloseable
 	public void setBattery(java.util.function.IntSupplier battery)
 	{
 		this.battery = battery;
+	}
+
+	/** Where the heatmap reads each CPU thread's load, 0..1. */
+	public void setCores(java.util.function.Supplier<double[]> cores)
+	{
+		this.cores = cores;
 	}
 
 	/** What the battery saver is doing now: OFF when it isn't acting. */
@@ -178,6 +190,12 @@ public final class Compositor implements FrameSink, AutoCloseable
 			nextSample = nextSample == Long.MIN_VALUE || now - nextSample > HISTORY_MS
 				? now + HISTORY_MS : nextSample + HISTORY_MS;
 		}
+		if (now >= nextCoreSample)
+		{
+			sampleCores();
+			nextCoreSample = nextCoreSample == Long.MIN_VALUE || now - nextCoreSample > CORE_SAMPLE_MS
+				? now + CORE_SAMPLE_MS : nextCoreSample + CORE_SAMPLE_MS;
+		}
 		byte[] left;
 		byte[] right;
 		if (now < identifyUntil)
@@ -241,7 +259,7 @@ public final class Compositor implements FrameSink, AutoCloseable
 		Metric metric = source.metric();
 		if (metric != null)
 		{
-			return drawMetric(metric, settings.style(side));
+			return drawMetric(metric, settings.style(side), settings.icon(side), settings.peakLine(side));
 		}
 		switch (source)
 		{
@@ -250,6 +268,12 @@ public final class Compositor implements FrameSink, AutoCloseable
 					animationSeconds());
 			case APPS:
 				return app ? appFrame.imageFor(side) : null;
+			case CORES:
+				return CoreHeatmap.render(new java.util.ArrayList<>(coreHistory));
+			case MIRROR_NETWORK:
+				return MirrorBars.render(mirrorFill(Metric.NETWORK_UP), mirrorFill(Metric.NETWORK_DOWN));
+			case MIRROR_DISK:
+				return MirrorBars.render(mirrorFill(Metric.DISK_WRITE), mirrorFill(Metric.DISK_READ));
 			case GPU_SPLIT:
 				return GpuSplit.render(settings.style(side), gpuCard(Metric.GPU_DISCRETE),
 					gpuCard(Metric.GPU_INTEGRATED), animationSeconds());
@@ -322,28 +346,112 @@ public final class Compositor implements FrameSink, AutoCloseable
 		}
 	}
 
+	/** Take this half-second's per-thread loads for the heatmap. */
+	private void sampleCores()
+	{
+		double[] loads = cores.get();
+		if (loads == null || loads.length == 0)
+		{
+			return;
+		}
+		coreHistory.addFirst(loads.clone());
+		while (coreHistory.size() > Frame.HEIGHT)
+		{
+			coreHistory.removeLast();
+		}
+	}
+
+	/** Eased fill for one half of the mirrored bars, or -1 when there is no such reading. */
+	private double mirrorFill(Metric metric)
+	{
+		Reading r = stats.read(metric);
+		return r.available ? fill(metric) : -1;
+	}
+
 	private History history(Metric metric)
 	{
 		return histories.computeIfAbsent(metric, k -> new History());
 	}
 
-	private byte[] drawMetric(Metric metric, Style style)
+	/**
+	 * One reading in the side's style. With the icon on, the bar is drawn
+	 * shorter, under the reading's icon. With the peak line on, a dim line marks
+	 * the highest value of the last half minute (not in the waterfall, which
+	 * already shows its history).
+	 */
+	private byte[] drawMetric(Metric metric, Style style, boolean icon, boolean peakLine)
 	{
 		Reading r = stats.read(metric);
 		double seconds = animationSeconds();
+		int rows = icon ? BarLabel.BAR_ROWS : Frame.HEIGHT;
+		double fill = fill(metric);
+		byte[] img;
 		switch (style)
 		{
 			case FLAMES:
-				return FlameBar.render(fill(metric), seconds);
+				img = FlameBar.render(fill, seconds, rows);
+				break;
 			case RAIN:
-				return RainBar.render(fill(metric), seconds);
+				img = RainBar.render(fill, seconds, rows);
+				break;
 			case WATERFALL:
-				return WaterfallBar.render(r.available && !r.asleep ? fill(metric) : -1,
-					history(metric).newestFirst(Frame.HEIGHT - 1), Frame.HEIGHT);
+				img = WaterfallBar.render(r.available && !r.asleep ? fill : -1,
+					history(metric).newestFirst(rows - 1), rows);
+				break;
 			case DASHBOARD:
 			default:
-				return DashMeter.render(fill(metric), r.available ? r.digits : -1, seconds);
+				int digits = r.available ? r.digits : -1;
+				img = icon ? DashMeter.renderShort(fill, digits, seconds, rows) : DashMeter.render(fill, digits, seconds);
+				break;
 		}
+		if (peakLine && r.available && style != Style.WATERFALL)
+		{
+			double peak = BarLabel.peak(fill, history(metric).newestFirst(BarLabel.PEAK_SECONDS));
+			if (BarLabel.showPeak(fill, peak))
+			{
+				switch (style)
+				{
+					case FLAMES:
+						BarLabel.peakRow(img, (int) Math.round(FlameBar.top(peak, rows)));
+						break;
+					case RAIN:
+						BarLabel.peakRow(img, (int) Math.round(RainBar.level(peak, rows)));
+						break;
+					default:
+						DashMeter.markPeak(img, peak, rows);
+						break;
+				}
+			}
+		}
+		if (icon)
+		{
+			img = BarLabel.belowIcon(img);
+			BarLabel.drawIcon(img, metric);
+		}
+		return img;
+	}
+
+	/** A line about the newest heatmap row, for the window. */
+	public String coresText()
+	{
+		double[] loads = cores.get();
+		if (loads == null || loads.length == 0)
+		{
+			return "No per-core readings (Linux only)";
+		}
+		int busiest = 0;
+		double sum = 0;
+		for (int i = 0; i < loads.length; i++)
+		{
+			sum += loads[i];
+			if (loads[i] > loads[busiest])
+			{
+				busiest = i;
+			}
+		}
+		return String.format("%d threads in %d columns, average %d %%, busiest cpu%d at %d %%", loads.length,
+			CoreHeatmap.columns(loads.length), Math.round(100 * sum / loads.length), busiest,
+			Math.round(100 * loads[busiest]));
 	}
 
 	/** The latest reading for a metric, for the window. */

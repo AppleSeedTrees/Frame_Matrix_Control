@@ -126,6 +126,7 @@ public final class Main
 			: m.isLinux() ? linux.read(m) : stats.read(m);
 		Compositor compositor = new Compositor(displays, settings, readings, Clock.systemDefaultZone());
 		compositor.setBattery(linux::dischargingPercent);
+		compositor.setCores(linux::coreLoads);
 		MainWindow[] window = new MainWindow[1];
 		boolean gui = !GraphicsEnvironment.isHeadless();
 		Runnable show = () -> SwingUtilities.invokeLater(() ->

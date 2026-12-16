@@ -8,14 +8,19 @@ public enum Source
 {
 	APPS("Images from apps", null),
 	CPU("CPU usage", Metric.CPU),
+	CORES("CPU cores (heatmap)", null),
 	MEMORY("Memory usage", Metric.MEMORY),
 	TEMPERATURE("CPU temperature", Metric.TEMPERATURE),
 	FAN("Fan speed", Metric.FAN),
 	NETWORK("Network traffic", Metric.NETWORK),
 	NETWORK_DOWN("Network: download", Metric.NETWORK_DOWN),
 	NETWORK_UP("Network: upload", Metric.NETWORK_UP),
+	MIRROR_NETWORK("Network: upload over download", null),
 	WIFI("Wi-Fi signal", Metric.WIFI),
 	DISK_IO("Disk activity", Metric.DISK_IO),
+	DISK_READ("Disk: read", Metric.DISK_READ),
+	DISK_WRITE("Disk: write", Metric.DISK_WRITE),
+	MIRROR_DISK("Disk: write over read", null),
 	DISK_SPACE("Disk space used", Metric.DISK_SPACE),
 	CPU_CLOCK("CPU clock speed", Metric.CPU_CLOCK),
 	BATTERY("Battery charge", Metric.BATTERY),
@@ -42,7 +47,7 @@ public enum Source
 		this.metric = metric;
 	}
 
-	/** The PC reading this source draws, or null for apps, compact, the GPU split, the clock and off. */
+	/** The reading this source draws, or null for sources that draw their own picture (apps, compact, the heatmap, the mirrored pairs, the GPU split, the clock) and off. */
 	public Metric metric()
 	{
 		return metric;
