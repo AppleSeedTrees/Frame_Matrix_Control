@@ -13,13 +13,31 @@ public final class Reading
 	public final String text;
 	/** False when this computer has no such sensor. */
 	public final boolean available;
+	/**
+	 * True when the device is powered down to save battery, such as a discrete
+	 * graphics card that the system has put to sleep. Such a reading shows 0 and
+	 * the display draws it as asleep rather than as missing.
+	 */
+	public final boolean asleep;
 
 	public Reading(double fraction, int digits, String text, boolean available)
+	{
+		this(fraction, digits, text, available, false);
+	}
+
+	private Reading(double fraction, int digits, String text, boolean available, boolean asleep)
 	{
 		this.fraction = Double.isNaN(fraction) ? 0 : Math.max(0, Math.min(1, fraction));
 		this.digits = digits < 0 ? -1 : Math.min(99, digits);
 		this.text = text;
 		this.available = available;
+		this.asleep = asleep;
+	}
+
+	/** A device that is there but powered down: 0 %, drawn as asleep. */
+	public static Reading asleep(String text)
+	{
+		return new Reading(0, 0, text, true, true);
 	}
 
 	public static Reading unavailable(String text)

@@ -41,6 +41,9 @@ final class MainWindow extends JFrame
 	private boolean shownOnce;
 	private final java.util.function.Supplier<String> gameStatus;
 	private final JLabel gameLabel = new JLabel(" ");
+	private final JLabel timerStatus = new JLabel(" ");
+	private final JButton timerPause = new JButton("Pause");
+	private final JButton timerCancel = new JButton("Cancel");
 
 	MainWindow(Compositor compositor, DisplayManager displays, Settings settings,
 		java.util.function.Supplier<String> gameStatus, Runnable quit)
@@ -172,6 +175,8 @@ final class MainWindow extends JFrame
 		updateBrightnessLabel();
 		p.add(brightness);
 		p.add(Box.createVerticalStrut(8));
+		p.add(timerControls());
+		p.add(Box.createVerticalStrut(8));
 
 		// RuneLite readings come from the ESP32 XP Tracker plugin's local web server.
 		JPanel game = new JPanel(new BorderLayout(8, 0));
@@ -214,6 +219,64 @@ final class MainWindow extends JFrame
 		return p;
 	}
 
+	/**
+	 * The countdown timer: a length in minutes with three quick picks, start, pause
+	 * and cancel, how it ends, and whether the right module shows the time left.
+	 */
+	private JPanel timerControls()
+	{
+		CountdownTimer timer = compositor.countdown();
+		JPanel p = new JPanel();
+		p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+
+		JPanel row = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
+		row.add(new JLabel("Timer"));
+		javax.swing.JSpinner minutes = new javax.swing.JSpinner(
+			new javax.swing.SpinnerNumberModel(settings.timerMinutes(), 1, 99, 1));
+		minutes.setToolTipText("Minutes");
+		minutes.addChangeListener(e -> settings.setTimerMinutes((Integer) minutes.getValue()));
+		row.add(minutes);
+		row.add(new JLabel("min"));
+		for (int preset : new int[]{5, 15, 25})
+		{
+			JButton b = new JButton(preset + "");
+			b.setToolTipText("Start a " + preset + " minute timer");
+			b.addActionListener(e ->
+			{
+				minutes.setValue(preset);
+				timer.start(preset * 60L);
+			});
+			row.add(b);
+		}
+		JButton start = new JButton("Start");
+		start.setToolTipText("Start the timer, or start it again from the top");
+		start.addActionListener(e -> timer.start(((Integer) minutes.getValue()) * 60L));
+		row.add(start);
+		timerPause.addActionListener(e -> timer.togglePause());
+		row.add(timerPause);
+		timerCancel.setToolTipText("Stop the timer, or dismiss it once it has ended");
+		timerCancel.addActionListener(e -> timer.cancel());
+		row.add(timerCancel);
+		p.add(row);
+
+		JPanel options = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
+		options.add(new JLabel("Ending"));
+		JComboBox<TimerEnding> ending = new JComboBox<>(TimerEnding.values());
+		ending.setSelectedItem(settings.timerEnding());
+		ending.setToolTipText("The calm animation when the timer reaches zero");
+		ending.addActionListener(e -> settings.setTimerEnding((TimerEnding) ending.getSelectedItem()));
+		options.add(ending);
+		javax.swing.JCheckBox digits = new javax.swing.JCheckBox("Time left on the right module",
+			settings.timerDigits());
+		digits.setToolTipText("Off: both modules drain together");
+		digits.addActionListener(e -> settings.setTimerDigits(digits.isSelected()));
+		options.add(digits);
+		timerStatus.setFont(timerStatus.getFont().deriveFont(timerStatus.getFont().getSize2D() - 1f));
+		options.add(timerStatus);
+		p.add(options);
+		return p;
+	}
+
 	private void updateBrightnessLabel()
 	{
 		brightnessLabel.setText("Brightness " + settings.brightness() + "%");
@@ -239,6 +302,12 @@ final class MainWindow extends JFrame
 			{
 				text = compositor.reading(metric).text;
 			}
+			else if (source == Source.GPU_SPLIT)
+			{
+				Reading d = compositor.reading(Metric.GPU_DISCRETE);
+				Reading i = compositor.reading(Metric.GPU_INTEGRATED);
+				text = Metric.GPU_DISCRETE.brief(d) + "  |  " + Metric.GPU_INTEGRATED.brief(i);
+			}
 			else if (source == Source.COMPACT)
 			{
 				Metric a = settings.compact(side, 0);
@@ -248,6 +317,13 @@ final class MainWindow extends JFrame
 			readingLabels.get(side).setText(text);
 		}
 		gameLabel.setText(gameStatus.get());
+		CountdownTimer timer = compositor.countdown();
+		CountdownTimer.State state = timer.state();
+		timerStatus.setText(timer.describe());
+		timerPause.setText(state == CountdownTimer.State.PAUSED ? "Resume" : "Pause");
+		timerPause.setEnabled(state == CountdownTimer.State.RUNNING || state == CountdownTimer.State.PAUSED);
+		timerCancel.setText(state == CountdownTimer.State.ENDING || state == CountdownTimer.State.DONE ? "Dismiss" : "Cancel");
+		timerCancel.setEnabled(state != CountdownTimer.State.IDLE && state != CountdownTimer.State.FADING);
 		appStatus.setText(snap.appSending ? "An app (RuneLite) is sending images." : "No app is sending images right now.");
 	}
 

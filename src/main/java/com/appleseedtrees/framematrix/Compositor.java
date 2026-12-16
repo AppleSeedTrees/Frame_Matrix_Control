@@ -64,6 +64,7 @@ public final class Compositor implements FrameSink, AutoCloseable
 	private volatile Snapshot snapshot = new Snapshot(new byte[Frame.PIXELS], new byte[Frame.PIXELS],
 		Shading.DEFAULT_PEAK, false);
 	private boolean dark = true;
+	private final CountdownTimer countdown;
 	/** Eased bar fills, so bars glide instead of jumping every half second. */
 	private final Map<Metric, Double> eased = new EnumMap<>(Metric.class);
 
@@ -73,6 +74,13 @@ public final class Compositor implements FrameSink, AutoCloseable
 		this.settings = settings;
 		this.stats = stats;
 		this.clock = clock;
+		this.countdown = new CountdownTimer(clock);
+	}
+
+	/** The countdown timer, which takes over both modules while it runs. */
+	public CountdownTimer countdown()
+	{
+		return countdown;
 	}
 
 	public void start()
@@ -142,6 +150,26 @@ public final class Compositor implements FrameSink, AutoCloseable
 		{
 			left = imageFor(Side.LEFT, app);
 			right = imageFor(Side.RIGHT, app);
+			CountdownTimer.State timerState = countdown.state();
+			if (timerState != CountdownTimer.State.IDLE)
+			{
+				boolean fading = timerState == CountdownTimer.State.FADING;
+				CountdownTimer.State shown = fading ? countdown.fadingFrom() : timerState;
+				byte[] timerLeft = timerImage(shown, Side.LEFT);
+				byte[] timerRight = timerImage(shown, Side.RIGHT);
+				if (fading)
+				{
+					// Fade from the timer back to whatever the sides normally show.
+					double k = countdown.fadeProgress();
+					left = TimerFace.blend(timerLeft, left, k);
+					right = TimerFace.blend(timerRight, right, k);
+				}
+				else
+				{
+					left = timerLeft;
+					right = timerRight;
+				}
+			}
 		}
 		int peak = Settings.peakFor(settings.brightness());
 		snapshot = new Snapshot(left == null ? new byte[Frame.PIXELS] : left,
@@ -175,11 +203,39 @@ public final class Compositor implements FrameSink, AutoCloseable
 					animationSeconds());
 			case APPS:
 				return app ? appFrame.imageFor(side) : null;
+			case GPU_SPLIT:
+				Reading d = stats.read(Metric.GPU_DISCRETE);
+				Reading i = stats.read(Metric.GPU_INTEGRATED);
+				return GpuSplit.render(fill(Metric.GPU_DISCRETE), d.asleep || !d.available,
+					i.available ? fill(Metric.GPU_INTEGRATED) : -1);
 			case CLOCK:
 				return ClockFace.render(LocalTime.now(clock));
 			case OFF:
 			default:
 				return null;
+		}
+	}
+
+	/**
+	 * The timer's picture for one side. The left module is the water; the right
+	 * shows the time left, or drains too if the user chose water on both.
+	 */
+	private byte[] timerImage(CountdownTimer.State state, Side side)
+	{
+		boolean digitsSide = side == Side.RIGHT && settings.timerDigits();
+		switch (state)
+		{
+			case RUNNING:
+			case PAUSED:
+				boolean paused = state == CountdownTimer.State.PAUSED;
+				return digitsSide ? TimerFace.digits(countdown.remainingMs(), paused)
+					: TimerFace.water(countdown.fractionLeft(), animationSeconds(), paused);
+			case ENDING:
+				return TimerFace.ending(settings.timerEnding(), countdown.msSinceFinished(), side);
+			case DONE:
+				return TimerFace.done(countdown.msSinceFinished() - CountdownTimer.ENDING_MS, side == Side.RIGHT);
+			default:
+				return new byte[Frame.PIXELS];
 		}
 	}
 

@@ -8,6 +8,11 @@ Clients, such as the RuneLite plugin, send HTTP requests to Frame Matrix Control
 | `POST /clear` | empty, `Content-Type: application/octet-stream` | `204`; the modules go to sleep |
 | `GET /status` | none | JSON: app version, sleeping flag, connected modules and their sides |
 | `POST /app/show` | empty, `Content-Type: application/octet-stream` | `204`; the running app shows its window. A second copy of the app sends this, then exits |
+| `POST /timer` | the timer length in seconds as ASCII digits, such as `1500`, `Content-Type: application/octet-stream` | `204`; starts (or restarts) the countdown. `400` unless 1 to 5999 |
+| `POST /timer/pause` | empty, `Content-Type: application/octet-stream` | `204`; pauses the countdown, or resumes it |
+| `POST /timer/cancel` | empty, `Content-Type: application/octet-stream` | `204`; stops the countdown, or dismisses its ending, and fades back |
+
+`GET /status` also reports the timer, such as `"timer":{"state":"running","remainingMs":754000}`. The states are `idle`, `running`, `paused`, `ending`, `done` and `fading`.
 
 POST requests must use `application/octet-stream`, so a web page cannot send frames without a CORS preflight, which the app never approves.
 

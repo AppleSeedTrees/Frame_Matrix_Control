@@ -22,6 +22,10 @@ import java.util.concurrent.Executors;
  *   <li>{@code GET /status}: JSON list of connected modules.</li>
  *   <li>{@code POST /app/show}: bring the running app's window to the front. A second
  *   copy of the app sends this, then exits.</li>
+ *   <li>{@code POST /timer} body: the countdown length in seconds as ASCII digits,
+ *   such as {@code 1500}. Starts (or restarts) the timer.</li>
+ *   <li>{@code POST /timer/pause}: pause the timer, or resume it if paused.</li>
+ *   <li>{@code POST /timer/cancel}: stop the timer, or dismiss its ending.</li>
  * </ul>
  *
  * Requiring {@code application/octet-stream} on POSTs means a web page in a
@@ -31,12 +35,13 @@ import java.util.concurrent.Executors;
 public final class FrameServer implements AutoCloseable
 {
 	public static final int DEFAULT_PORT = 18765;
-	static final String VERSION = "0.6.0";
+	static final String VERSION = "0.7.0";
 
 	private final HttpServer server;
 	private final DisplayManager displays;
 	private final FrameSink sink;
 	private final Runnable onShow;
+	private final CountdownTimer timer;
 
 	/**
 	 * @param sink   where frames from apps go
@@ -44,14 +49,27 @@ public final class FrameServer implements AutoCloseable
 	 */
 	public FrameServer(int port, DisplayManager displays, FrameSink sink, Runnable onShow) throws IOException
 	{
+		this(port, displays, sink, onShow, null);
+	}
+
+	/**
+	 * @param timer the countdown timer the {@code /timer} requests control; may be null
+	 */
+	public FrameServer(int port, DisplayManager displays, FrameSink sink, Runnable onShow, CountdownTimer timer)
+		throws IOException
+	{
 		this.displays = displays;
 		this.sink = sink;
 		this.onShow = onShow;
+		this.timer = timer;
 		server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 8);
 		server.createContext("/frame", this::frame);
 		server.createContext("/clear", this::clear);
 		server.createContext("/status", this::status);
 		server.createContext("/app/show", this::show);
+		server.createContext("/timer", this::timerStart);
+		server.createContext("/timer/pause", this::timerPause);
+		server.createContext("/timer/cancel", this::timerCancel);
 		server.setExecutor(Executors.newSingleThreadExecutor(r ->
 		{
 			Thread t = new Thread(r, "led-matrix-http");
@@ -116,6 +134,64 @@ public final class FrameServer implements AutoCloseable
 		reply(ex, 204, null);
 	}
 
+	private void timerStart(HttpExchange ex) throws IOException
+	{
+		if (!"/timer".equals(ex.getRequestURI().getPath()))
+		{
+			reply(ex, 404, "Not found");
+			return;
+		}
+		if (!checkPost(ex) || !checkTimer(ex))
+		{
+			return;
+		}
+		String body = new String(readBody(ex, 16), StandardCharsets.US_ASCII).trim();
+		long seconds;
+		try
+		{
+			seconds = Long.parseLong(body);
+			timer.start(seconds);
+		}
+		catch (IllegalArgumentException e)
+		{
+			reply(ex, 400, "Body must be the timer length in seconds, 1 to " + CountdownTimer.MAX_SECONDS);
+			return;
+		}
+		reply(ex, 204, null);
+	}
+
+	private void timerPause(HttpExchange ex) throws IOException
+	{
+		if (!checkPost(ex) || !checkTimer(ex))
+		{
+			return;
+		}
+		readBody(ex, 1024);
+		timer.togglePause();
+		reply(ex, 204, null);
+	}
+
+	private void timerCancel(HttpExchange ex) throws IOException
+	{
+		if (!checkPost(ex) || !checkTimer(ex))
+		{
+			return;
+		}
+		readBody(ex, 1024);
+		timer.cancel();
+		reply(ex, 204, null);
+	}
+
+	private boolean checkTimer(HttpExchange ex) throws IOException
+	{
+		if (timer == null)
+		{
+			reply(ex, 404, "No timer");
+			return false;
+		}
+		return true;
+	}
+
 	private void status(HttpExchange ex) throws IOException
 	{
 		if (!"GET".equals(ex.getRequestMethod()))
@@ -137,7 +213,13 @@ public final class FrameServer implements AutoCloseable
 			sb.append("{\"side\":\"").append(json(m[0])).append("\",\"port\":\"").append(json(m[1]))
 				.append("\",\"serial\":\"").append(json(m[2])).append("\"}");
 		}
-		sb.append("]}");
+		sb.append(']');
+		if (timer != null)
+		{
+			sb.append(",\"timer\":{\"state\":\"").append(timer.state().name().toLowerCase())
+				.append("\",\"remainingMs\":").append(timer.remainingMs()).append('}');
+		}
+		sb.append('}');
 		ex.getResponseHeaders().set("Content-Type", "application/json");
 		reply(ex, 200, sb.toString());
 	}

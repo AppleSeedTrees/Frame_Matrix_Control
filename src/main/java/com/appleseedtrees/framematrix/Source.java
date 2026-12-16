@@ -12,6 +12,9 @@ public enum Source
 	TEMPERATURE("CPU temperature", Metric.TEMPERATURE),
 	FAN("Fan speed", Metric.FAN),
 	NETWORK("Network traffic", Metric.NETWORK),
+	GPU_DISCRETE("GPU: discrete (dGPU)", Metric.GPU_DISCRETE),
+	GPU_INTEGRATED("GPU: integrated (iGPU)", Metric.GPU_INTEGRATED),
+	GPU_SPLIT("GPU: dGPU over iGPU", null),
 	HITPOINTS("RuneLite: Hitpoints", Metric.HITPOINTS),
 	PRAYER("RuneLite: Prayer", Metric.PRAYER),
 	XP("RuneLite: XP to next level", Metric.XP),
@@ -28,7 +31,7 @@ public enum Source
 		this.metric = metric;
 	}
 
-	/** The PC reading this source draws, or null for apps, compact, the clock and off. */
+	/** The PC reading this source draws, or null for apps, compact, the GPU split, the clock and off. */
 	public Metric metric()
 	{
 		return metric;
