@@ -28,6 +28,8 @@ public final class Settings
 	/** The two readings each side shows in the compact view. */
 	private final Map<Side, Metric[]> compact = new EnumMap<>(Side.class);
 	private int brightness = DEFAULT_BRIGHTNESS;
+	/** Contrast slider, 0..100. 0 keeps the original curve; higher pushes dim pixels darker. */
+	private int contrast;
 	/** The ESP32 XP Tracker plugin's "Server Port" setting; 8080 is its default. */
 	public static final int DEFAULT_GAME_PORT = 8080;
 	private int gamePort = DEFAULT_GAME_PORT;
@@ -72,6 +74,14 @@ public final class Settings
 		catch (NumberFormatException e)
 		{
 			brightness = DEFAULT_BRIGHTNESS;
+		}
+		try
+		{
+			contrast = Math.max(0, Math.min(100, Integer.parseInt(p.getProperty("contrast", "0").trim())));
+		}
+		catch (NumberFormatException e)
+		{
+			contrast = 0;
 		}
 		try
 		{
@@ -264,6 +274,18 @@ public final class Settings
 		save();
 	}
 
+	/** Contrast slider position, 0..100. */
+	public synchronized int contrast()
+	{
+		return contrast;
+	}
+
+	public synchronized void setContrast(int value)
+	{
+		contrast = Math.max(0, Math.min(100, value));
+		save();
+	}
+
 	/**
 	 * LED level for the brightest pixel. The slider moves along a gamma 2.2 curve,
 	 * so each step looks like the same change to the eye.
@@ -294,6 +316,7 @@ public final class Settings
 			p.setProperty(e.getKey().label() + ".compact", c[0].name().toLowerCase() + "," + c[1].name().toLowerCase());
 		}
 		p.setProperty("brightness", Integer.toString(brightness));
+		p.setProperty("contrast", Integer.toString(contrast));
 		p.setProperty("runelite.port", Integer.toString(gamePort));
 		p.setProperty("timer.ending", timerEnding.name().toLowerCase());
 		p.setProperty("timer.minutes", Integer.toString(timerMinutes));

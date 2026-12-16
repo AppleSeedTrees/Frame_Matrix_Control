@@ -10,9 +10,9 @@ final class Glyphs
 		"11110", "11011", "11011", "11110", "11100", "11110", "11011", "11011",
 	};
 
-	/** 3x5 letters for labels, in the same style as {@link Digits}. */
-	private static final String[] SMALL_D = {"110", "101", "101", "101", "110"};
-	private static final String[] SMALL_I = {"111", "010", "010", "010", "111"};
+	/** 3x3 letters for the GPU split's labels, small so the panels get more rows. */
+	private static final String[] TINY_D = {"110", "101", "110"};
+	private static final String[] TINY_I = {"111", "010", "111"};
 
 	private Glyphs()
 	{
@@ -44,10 +44,10 @@ final class Glyphs
 		return img;
 	}
 
-	/** Draw a 3x5 label letter ('D' or 'I') with its top-left at (left, top). */
-	static void smallLetter(byte[] img, char c, int left, int top, int level)
+	/** Draw a 3x3 label letter ('D' or 'I') with its top-left at (left, top). */
+	static void tinyLetter(byte[] img, char c, int left, int top, int level)
 	{
-		String[] g = c == 'D' ? SMALL_D : SMALL_I;
+		String[] g = c == 'D' ? TINY_D : TINY_I;
 		for (int y = 0; y < g.length; y++)
 		{
 			for (int x = 0; x < 3; x++)

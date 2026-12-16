@@ -37,10 +37,31 @@ final class FlameBar
 	 */
 	static void renderInto(byte[] img, int x0, int width, double load, double seconds, boolean softEdges)
 	{
+		renderInto(img, x0, width, H, load, seconds, softEdges);
+	}
+
+	/** A flame bar of full module width in rows {@code 0 .. rows - 1}, for half-height panels. */
+	static byte[] render(double load, double seconds, int rows)
+	{
+		byte[] img = new byte[Frame.PIXELS];
+		renderInto(img, 0, W, rows, load, seconds, false);
+		return img;
+	}
+
+	/**
+	 * Draw a flame bar into columns {@code x0 .. x0 + width - 1} and rows
+	 * {@code 0 .. rows - 1}. A shorter panel keeps the same look, with the headroom
+	 * and the flames scaled to its height.
+	 */
+	static void renderInto(byte[] img, int x0, int width, int rows, double load, double seconds, boolean softEdges)
+	{
+		final int H = Math.max(1, Math.min(FlameBar.H, rows));
+		double scale = H / (double) FlameBar.H;
+		int headroom = H == FlameBar.H ? HEADROOM : Math.max(3, (int) Math.round(HEADROOM * scale));
 		load = Math.max(0, Math.min(1, load));
 		int x1 = x0 + width;
 		// The bar tops out a few rows below the edge, so the flames always have room to burn.
-		double top = HEADROOM + (H - HEADROOM) * (1 - load);
+		double top = headroom + (H - headroom) * (1 - load);
 		int firstBody = (int) Math.ceil(top);
 
 		// The bar: dim embers at the bottom, warmer toward the flames.
@@ -56,7 +77,8 @@ final class FlameBar
 		}
 
 		// Flames: one tongue per column, each with its own rhythm, taller and wilder as the load climbs.
-		double amp = 2.5 + 6.5 * load * load;
+		// Shorter panels keep taller flames than a straight scale-down, so they still read as flames.
+		double amp = (2.5 + 6.5 * load * load) * Math.pow(scale, 0.6);
 		long frame = (long) Math.floor(seconds * 12);
 		for (int x = x0; x < x1; x++)
 		{

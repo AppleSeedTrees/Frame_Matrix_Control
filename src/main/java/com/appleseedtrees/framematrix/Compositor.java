@@ -31,14 +31,23 @@ public final class Compositor implements FrameSink, AutoCloseable
 		public final byte[] left;
 		public final byte[] right;
 		public final int peak;
+		/** The Contrast slider when this was drawn, 0..100. */
+		public final int contrast;
 		public final boolean appSending;
 
-		Snapshot(byte[] left, byte[] right, int peak, boolean appSending)
+		Snapshot(byte[] left, byte[] right, int peak, int contrast, boolean appSending)
 		{
 			this.left = left;
 			this.right = right;
 			this.peak = peak;
+			this.contrast = contrast;
 			this.appSending = appSending;
+		}
+
+		/** The shading the modules use for this picture, so the preview can match them. */
+		public Shading shading()
+		{
+			return Shading.forContrast(peak, contrast);
 		}
 
 		public byte[] image(Side side)
@@ -62,13 +71,17 @@ public final class Compositor implements FrameSink, AutoCloseable
 	private volatile long appFrameAt;
 	private volatile long identifyUntil;
 	private volatile Snapshot snapshot = new Snapshot(new byte[Frame.PIXELS], new byte[Frame.PIXELS],
-		Shading.DEFAULT_PEAK, false);
+		Shading.DEFAULT_PEAK, 0, false);
 	private boolean dark = true;
 	private final CountdownTimer countdown;
 	/** Battery charge while on battery, or -1 when plugged in; set by the app, -1 in tests. */
 	private volatile java.util.function.IntSupplier battery = () -> -1;
 	/** Eased bar fills, so bars glide instead of jumping every half second. */
 	private final Map<Metric, Double> eased = new EnumMap<>(Metric.class);
+	/** One sample a second of every reading, for the waterfall style. */
+	static final long HISTORY_MS = 1_000;
+	private final Map<Metric, History> histories = new EnumMap<>(Metric.class);
+	private long nextSample = Long.MIN_VALUE;
 
 	public Compositor(DisplayManager displays, Settings settings, SystemStats stats, Clock clock)
 	{
@@ -159,6 +172,12 @@ public final class Compositor implements FrameSink, AutoCloseable
 			double now0 = eased.getOrDefault(m, target);
 			eased.put(m, now0 + (target - now0) * 0.25);
 		}
+		if (now >= nextSample)
+		{
+			sampleHistory();
+			nextSample = nextSample == Long.MIN_VALUE || now - nextSample > HISTORY_MS
+				? now + HISTORY_MS : nextSample + HISTORY_MS;
+		}
 		byte[] left;
 		byte[] right;
 		if (now < identifyUntil)
@@ -198,8 +217,10 @@ public final class Compositor implements FrameSink, AutoCloseable
 		{
 			peak = Math.max(Shading.DEFAULT_FLOOR, peak / 2);
 		}
+		int contrast = settings.contrast();
+		displays.setContrast(contrast);
 		snapshot = new Snapshot(left == null ? new byte[Frame.PIXELS] : left,
-			right == null ? new byte[Frame.PIXELS] : right, peak, app);
+			right == null ? new byte[Frame.PIXELS] : right, peak, contrast, app);
 
 		if (left == null && right == null)
 		{
@@ -230,10 +251,8 @@ public final class Compositor implements FrameSink, AutoCloseable
 			case APPS:
 				return app ? appFrame.imageFor(side) : null;
 			case GPU_SPLIT:
-				Reading d = stats.read(Metric.GPU_DISCRETE);
-				Reading i = stats.read(Metric.GPU_INTEGRATED);
-				return GpuSplit.render(fill(Metric.GPU_DISCRETE), d.asleep || !d.available,
-					i.available ? fill(Metric.GPU_INTEGRATED) : -1);
+				return GpuSplit.render(settings.style(side), gpuCard(Metric.GPU_DISCRETE),
+					gpuCard(Metric.GPU_INTEGRATED), animationSeconds());
 			case CLOCK:
 				return ClockFace.render(LocalTime.now(clock));
 			case OFF:
@@ -281,6 +300,33 @@ public final class Compositor implements FrameSink, AutoCloseable
 		return r.available ? eased.getOrDefault(metric, r.fraction) : 0;
 	}
 
+	/** One graphics card for the split view, or "off" when it is asleep or missing. */
+	private GpuSplit.Card gpuCard(Metric metric)
+	{
+		Reading r = stats.read(metric);
+		if (!r.available || r.asleep)
+		{
+			return GpuSplit.Card.off();
+		}
+		return new GpuSplit.Card(fill(metric), r.digits, false,
+			history(metric).newestFirst(GpuSplit.PANEL_ROWS - 1));
+	}
+
+	/** Take this second's sample of every reading. */
+	private void sampleHistory()
+	{
+		for (Metric m : Metric.values())
+		{
+			Reading r = stats.read(m);
+			history(m).add(r.available && !r.asleep ? r.fraction : Double.NaN);
+		}
+	}
+
+	private History history(Metric metric)
+	{
+		return histories.computeIfAbsent(metric, k -> new History());
+	}
+
 	private byte[] drawMetric(Metric metric, Style style)
 	{
 		Reading r = stats.read(metric);
@@ -291,6 +337,9 @@ public final class Compositor implements FrameSink, AutoCloseable
 				return FlameBar.render(fill(metric), seconds);
 			case RAIN:
 				return RainBar.render(fill(metric), seconds);
+			case WATERFALL:
+				return WaterfallBar.render(r.available && !r.asleep ? fill(metric) : -1,
+					history(metric).newestFirst(Frame.HEIGHT - 1), Frame.HEIGHT);
 			case DASHBOARD:
 			default:
 				return DashMeter.render(fill(metric), r.available ? r.digits : -1, seconds);
