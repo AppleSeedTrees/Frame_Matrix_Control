@@ -16,13 +16,15 @@ Clients, such as the RuneLite plugin, send HTTP requests to Frame Matrix Control
 
 POST requests must use `application/octet-stream`, so a web page cannot send frames without a CORS preflight, which the app never approves.
 
+Every request must also name the app in its `Host` header: `127.0.0.1`, `localhost` or `[::1]`, with the app's port. Anything else gets `403`. This stops a web page that points its own domain at 127.0.0.1 (DNS rebinding) from reaching the API. Clients that connect to `127.0.0.1` or `localhost` send a matching header already.
+
 ## Frame format
 
 | Offset | Size | Meaning |
 | --- | --- | --- |
 | 0 | 2 | ASCII `LM` |
 | 2 | 1 | Version, currently `1` |
-| 3 | 1 | Ignored since version 0.2.0: brightness is set with the slider in the app's window |
+| 3 | 1 | Ignored since version 0.2.0: brightness is set with the slider in the app's window. The app overwrites this byte with the slider's peak before the frame reaches the modules |
 | 4 | 1 | Flags: bit 0 = swap left and right |
 | 5 | 306 | Left module image |
 | 311 | 306 | Right module image |
@@ -34,9 +36,9 @@ Each image is 9 columns by 34 rows, column-major: byte `x * 34 + y`, with `y = 0
 The app keeps the module's own brightness at 255 and does all dimming itself:
 
 - level 0 stays off
-- levels 1-255 map to 3..peak along a gamma 2.2 curve, never decreasing
+- levels 1-255 map to floor..peak along a gamma curve, never decreasing
 
-These defaults (peak 51, floor 3, gamma 2.2) were picked on real hardware.
+These defaults (peak 51, floor 3, gamma 2.2) were picked on real hardware. The Brightness slider sets the peak.
 
 ## Module behaviour the app handles
 

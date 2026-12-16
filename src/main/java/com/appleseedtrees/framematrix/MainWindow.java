@@ -175,6 +175,8 @@ final class MainWindow extends JFrame
 		updateBrightnessLabel();
 		p.add(brightness);
 		p.add(Box.createVerticalStrut(8));
+		p.add(batteryControls());
+		p.add(Box.createVerticalStrut(8));
 		p.add(timerControls());
 		p.add(Box.createVerticalStrut(8));
 
@@ -217,6 +219,25 @@ final class MainWindow extends JFrame
 		p.add(Box.createVerticalStrut(4));
 		p.add(hint);
 		return p;
+	}
+
+	/** On battery at or below a charge: keep as is, dim to half, or turn the modules off. */
+	private JPanel batteryControls()
+	{
+		JPanel row = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
+		row.add(new JLabel("On battery at or below"));
+		javax.swing.JSpinner level = new javax.swing.JSpinner(
+			new javax.swing.SpinnerNumberModel(settings.batteryLevel(), 5, 100, 5));
+		level.setToolTipText("Battery charge in percent");
+		level.addChangeListener(e -> settings.setBatteryLevel((Integer) level.getValue()));
+		row.add(level);
+		row.add(new JLabel("%"));
+		JComboBox<BatterySaver> saver = new JComboBox<>(BatterySaver.values());
+		saver.setSelectedItem(settings.batterySaver());
+		saver.setToolTipText("What the modules do once the battery is this low and the charger is unplugged. A running timer still shows.");
+		saver.addActionListener(e -> settings.setBatterySaver((BatterySaver) saver.getSelectedItem()));
+		row.add(saver);
+		return row;
 	}
 
 	/**

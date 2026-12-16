@@ -66,6 +66,8 @@ public final class GpuStats implements SystemStats, AutoCloseable
 		/** For the discrete card: no busy reads before this time (ms), so an idle card can sleep. */
 		long quietUntil;
 		int lastPercent;
+		/** The discrete card's memory, temperature and power from the last time it was read. */
+		Map<Metric, Reading> lastExtras;
 
 		Card(String name, Path device, String pciAddress, int deviceId, boolean discrete, long autosuspendMs)
 		{
@@ -158,35 +160,158 @@ public final class GpuStats implements SystemStats, AutoCloseable
 			}
 		}
 		Map<Metric, Reading> next = new EnumMap<>(Metric.class);
-		next.put(Metric.GPU_DISCRETE, discrete == null ? Reading.unavailable("No discrete GPU found")
-			: readDiscrete(discrete));
+		if (discrete == null)
+		{
+			for (Metric m : DISCRETE_METRICS)
+			{
+				next.put(m, Reading.unavailable("No discrete GPU found"));
+			}
+		}
+		else
+		{
+			readDiscrete(discrete, next);
+		}
 		next.put(Metric.GPU_INTEGRATED, integrated == null ? Reading.unavailable("No integrated GPU found")
 			: readBusy(integrated, "iGPU"));
 		readings = next;
 	}
 
-	private Reading readDiscrete(Card card)
+	/** Readings that come from the discrete card, all read (or not) together. */
+	static final Metric[] DISCRETE_METRICS = {Metric.GPU_DISCRETE, Metric.GPU_VRAM, Metric.GPU_TEMP, Metric.GPU_POWER};
+	/** The RX 7700S draws up to about 100 W. */
+	static final double POWER_FULL_SCALE_W = 100;
+	/** Temperature bars run from a cool card to a hot one. */
+	static final double TEMP_COOL = 30;
+	static final double TEMP_HOT = 100;
+	static final String ASLEEP = "dGPU asleep (powered down to save battery)";
+
+	private void readDiscrete(Card card, Map<Metric, Reading> next)
 	{
 		String status = readOrNull(card.device.resolve("power/runtime_status"));
 		// "suspended" or "suspending": asleep, and nothing else is read.
 		// "unsupported" means the kernel never powers it down, so it is always safe to read.
 		if (status == null || status.startsWith("suspend"))
 		{
-			card.lastPercent = 0;
-			return Reading.asleep("dGPU asleep (powered down to save battery)");
+			asleep(card, next);
+			return;
 		}
 		long now = clock.getAsLong();
 		if (now < card.quietUntil)
 		{
-			return percent(card.lastPercent, "dGPU");
+			next.put(Metric.GPU_DISCRETE, percent(card.lastPercent, "dGPU"));
+			if (card.lastExtras != null)
+			{
+				next.putAll(card.lastExtras);
+			}
+			return;
 		}
 		Reading r = readBusy(card, "dGPU");
+		if (r.asleep)
+		{
+			asleep(card, next);
+			return;
+		}
+		next.put(Metric.GPU_DISCRETE, r);
+		// Read the rest only now, while the card is known to be awake.
+		card.lastExtras = readExtras(card);
+		next.putAll(card.lastExtras);
 		if (r.available && card.lastPercent < IDLE_PERCENT)
 		{
 			// Idle: give the card time to go to sleep before reading it again.
 			card.quietUntil = now + card.autosuspendMs + 1000;
 		}
-		return r;
+	}
+
+	private static void asleep(Card card, Map<Metric, Reading> next)
+	{
+		card.lastPercent = 0;
+		card.lastExtras = null;
+		for (Metric m : DISCRETE_METRICS)
+		{
+			next.put(m, Reading.asleep(ASLEEP));
+		}
+	}
+
+	/** Memory, temperature and power of an awake card. */
+	private Map<Metric, Reading> readExtras(Card card)
+	{
+		Map<Metric, Reading> out = new EnumMap<>(Metric.class);
+		long used = longOrMinus(card.device.resolve("mem_info_vram_used"));
+		long total = longOrMinus(card.device.resolve("mem_info_vram_total"));
+		if (used >= 0 && total > 0)
+		{
+			double f = used / (double) total;
+			int pct = (int) Math.round(f * 100);
+			out.put(Metric.GPU_VRAM, new Reading(f, pct, String.format("dGPU memory %.1f of %.1f GB (%d %%)",
+				used / 1e9, total / 1e9, pct), true));
+		}
+		else
+		{
+			out.put(Metric.GPU_VRAM, Reading.unavailable("dGPU memory: no reading"));
+		}
+		Path hwmon = hwmon(card.device);
+		long edge = hwmon == null ? -1 : longOrMinus(hwmon.resolve("temp1_input"));
+		long junction = hwmon == null ? -1 : longOrMinus(hwmon.resolve("temp2_input"));
+		if (edge > 0)
+		{
+			int c = (int) Math.round(edge / 1000.0);
+			String text = "dGPU " + c + " °C" + (junction > 0 ? " (hotspot " + Math.round(junction / 1000.0) + " °C)" : "");
+			out.put(Metric.GPU_TEMP, new Reading((c - TEMP_COOL) / (TEMP_HOT - TEMP_COOL), c, text, true));
+		}
+		else
+		{
+			out.put(Metric.GPU_TEMP, Reading.unavailable("dGPU temperature: no reading"));
+		}
+		long micro = hwmon == null ? -1 : longOrMinus(hwmon.resolve("power1_average"));
+		if (micro < 0 && hwmon != null)
+		{
+			micro = longOrMinus(hwmon.resolve("power1_input"));
+		}
+		if (micro >= 0)
+		{
+			double w = micro / 1e6;
+			out.put(Metric.GPU_POWER, new Reading(w / POWER_FULL_SCALE_W, (int) Math.round(w),
+				String.format("dGPU %.1f W", w), true));
+		}
+		else
+		{
+			out.put(Metric.GPU_POWER, Reading.unavailable("dGPU power: no reading"));
+		}
+		return out;
+	}
+
+	/** The card's hwmon folder, such as device/hwmon/hwmon5, or null. */
+	private static Path hwmon(Path device)
+	{
+		try (DirectoryStream<Path> dir = Files.newDirectoryStream(device.resolve("hwmon"), "hwmon*"))
+		{
+			for (Path p : dir)
+			{
+				return p;
+			}
+		}
+		catch (IOException | RuntimeException e)
+		{
+			// no hwmon folder
+		}
+		return null;
+	}
+
+	private long longOrMinus(Path file)
+	{
+		String s = readOrNull(file);
+		if (s == null)
+		{
+			return -1;
+		}
+		try
+		{
+			return Long.parseLong(s);
+		}
+		catch (NumberFormatException e)
+		{
+			return -1;
+		}
 	}
 
 	private Reading readBusy(Card card, String label)
@@ -196,7 +321,7 @@ public final class GpuStats implements SystemStats, AutoCloseable
 		{
 			// Newer kernels refuse the read (EPERM) if the card fell asleep a moment ago.
 			card.lastPercent = 0;
-			return card.discrete ? Reading.asleep("dGPU asleep (powered down to save battery)")
+			return card.discrete ? Reading.asleep(ASLEEP)
 				: Reading.unavailable(label + ": no reading");
 		}
 		try

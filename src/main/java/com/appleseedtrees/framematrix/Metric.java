@@ -14,14 +14,32 @@ public enum Metric
 	/** The discrete graphics card (the Radeon RX 7700S in the Framework 16 expansion bay). */
 	GPU_DISCRETE("dGPU", "%", Origin.GPU),
 	/** The graphics built into the processor (the Radeon 780M), which drives the laptop screen. */
-	GPU_INTEGRATED("iGPU", "%", Origin.GPU);
+	GPU_INTEGRATED("iGPU", "%", Origin.GPU),
+	/** Video memory in use on the discrete card. */
+	GPU_VRAM("dGPU memory", "%", Origin.GPU),
+	/** The discrete card's temperature (edge sensor). */
+	GPU_TEMP("dGPU temp", "°C", Origin.GPU),
+	/** The discrete card's power draw. */
+	GPU_POWER("dGPU power", "W", Origin.GPU),
+	BATTERY("Battery", "%", Origin.LINUX),
+	/** Watts going into or out of the battery. */
+	BATTERY_POWER("Battery power", "W", Origin.LINUX),
+	NETWORK_DOWN("Download", "% of scale", Origin.LINUX),
+	NETWORK_UP("Upload", "% of scale", Origin.LINUX),
+	WIFI("Wi-Fi signal", "%", Origin.LINUX),
+	DISK_IO("Disk activity", "% of scale", Origin.LINUX),
+	DISK_SPACE("Disk used", "%", Origin.LINUX),
+	/** Average clock of all cores; the dashboard shows hundreds of MHz. */
+	CPU_CLOCK("CPU clock", "00 MHz", Origin.LINUX);
 
 	/** Where a reading comes from, so the app can ask the right reader. */
 	enum Origin
 	{
 		PC,
 		GAME,
-		GPU
+		GPU,
+		/** Plain files under /sys and /proc, read by {@link LinuxStats}. */
+		LINUX
 	}
 
 	private final String label;
@@ -52,6 +70,12 @@ public enum Metric
 		return origin == Origin.GPU;
 	}
 
+	/** True for readings that {@link LinuxStats} takes from /sys and /proc. */
+	public boolean isLinux()
+	{
+		return origin == Origin.LINUX;
+	}
+
 	@Override
 	public String toString()
 	{
@@ -73,6 +97,6 @@ public enum Metric
 		{
 			return label + " " + r.digits;
 		}
-		return label + " " + r.digits + (unit.startsWith("%") ? " " + unit : unit.startsWith("00") ? unit : " " + unit);
+		return label + " " + r.digits + (unit.startsWith("00") ? unit : " " + unit);
 	}
 }

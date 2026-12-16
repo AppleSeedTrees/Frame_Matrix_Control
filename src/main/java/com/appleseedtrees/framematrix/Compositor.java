@@ -65,6 +65,8 @@ public final class Compositor implements FrameSink, AutoCloseable
 		Shading.DEFAULT_PEAK, false);
 	private boolean dark = true;
 	private final CountdownTimer countdown;
+	/** Battery charge while on battery, or -1 when plugged in; set by the app, -1 in tests. */
+	private volatile java.util.function.IntSupplier battery = () -> -1;
 	/** Eased bar fills, so bars glide instead of jumping every half second. */
 	private final Map<Metric, Double> eased = new EnumMap<>(Metric.class);
 
@@ -75,6 +77,24 @@ public final class Compositor implements FrameSink, AutoCloseable
 		this.stats = stats;
 		this.clock = clock;
 		this.countdown = new CountdownTimer(clock);
+	}
+
+	/** Where the battery saver reads the charge: a percent while on battery, else -1. */
+	public void setBattery(java.util.function.IntSupplier battery)
+	{
+		this.battery = battery;
+	}
+
+	/** What the battery saver is doing now: OFF when it isn't acting. */
+	BatterySaver batterySaving()
+	{
+		BatterySaver saver = settings.batterySaver();
+		if (saver == BatterySaver.OFF)
+		{
+			return BatterySaver.OFF;
+		}
+		int charge = battery.getAsInt();
+		return charge >= 0 && charge <= settings.batteryLevel() ? saver : BatterySaver.OFF;
 	}
 
 	/** The countdown timer, which takes over both modules while it runs. */
@@ -148,8 +168,10 @@ public final class Compositor implements FrameSink, AutoCloseable
 		}
 		else
 		{
-			left = imageFor(Side.LEFT, app);
-			right = imageFor(Side.RIGHT, app);
+			BatterySaver saving = batterySaving();
+			// Turned off on low battery; a timer the user started still shows.
+			left = saving == BatterySaver.BLANK ? null : imageFor(Side.LEFT, app);
+			right = saving == BatterySaver.BLANK ? null : imageFor(Side.RIGHT, app);
 			CountdownTimer.State timerState = countdown.state();
 			if (timerState != CountdownTimer.State.IDLE)
 			{
@@ -172,6 +194,10 @@ public final class Compositor implements FrameSink, AutoCloseable
 			}
 		}
 		int peak = Settings.peakFor(settings.brightness());
+		if (batterySaving() == BatterySaver.DIM)
+		{
+			peak = Math.max(Shading.DEFAULT_FLOOR, peak / 2);
+		}
 		snapshot = new Snapshot(left == null ? new byte[Frame.PIXELS] : left,
 			right == null ? new byte[Frame.PIXELS] : right, peak, app);
 

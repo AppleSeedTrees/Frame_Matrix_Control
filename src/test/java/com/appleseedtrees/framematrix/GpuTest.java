@@ -213,4 +213,48 @@ public class GpuTest
 		assertTrue(Metric.GPU_INTEGRATED.isGpu());
 		assertFalse(Metric.GPU_INTEGRATED.isGame());
 	}
+
+	@Test
+	public void awakeCardReportsMemoryTemperatureAndPower() throws IOException
+	{
+		framework16("active", "40", "7");
+		Path dev = root.resolve("card1/device");
+		Files.writeString(dev.resolve("mem_info_vram_used"), "2000000000\n");
+		Files.writeString(dev.resolve("mem_info_vram_total"), "8000000000\n");
+		Path hw = dev.resolve("hwmon/hwmon5");
+		Files.createDirectories(hw);
+		Files.writeString(hw.resolve("temp1_input"), "65000\n");
+		Files.writeString(hw.resolve("temp2_input"), "78000\n");
+		Files.writeString(hw.resolve("power1_average"), "42500000\n");
+		GpuStats gpu = stats();
+		gpu.poll();
+		assertEquals(25, gpu.read(Metric.GPU_VRAM).digits);
+		assertEquals(65, gpu.read(Metric.GPU_TEMP).digits);
+		assertTrue(gpu.read(Metric.GPU_TEMP).text.contains("78"));
+		assertEquals(43, gpu.read(Metric.GPU_POWER).digits);
+		assertEquals(0.425, gpu.read(Metric.GPU_POWER).fraction, 1e-9);
+	}
+
+	@Test
+	public void sleepingCardIsNotReadForMemoryTemperatureOrPower() throws IOException
+	{
+		framework16("suspended", "0", "7");
+		Path dev = root.resolve("card1/device");
+		Files.writeString(dev.resolve("mem_info_vram_used"), "1\n");
+		Files.createDirectories(dev.resolve("hwmon/hwmon5"));
+		Files.writeString(dev.resolve("hwmon/hwmon5/temp1_input"), "50000\n");
+		GpuStats gpu = stats();
+		gpu.poll();
+		for (Metric m : GpuStats.DISCRETE_METRICS)
+		{
+			assertTrue(gpu.read(m).asleep);
+		}
+		for (Path p : reads)
+		{
+			if (p.toString().contains("card1"))
+			{
+				assertFalse(p.toString(), p.toString().contains("mem_info") || p.toString().contains("hwmon"));
+			}
+		}
+	}
 }
