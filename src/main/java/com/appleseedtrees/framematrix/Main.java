@@ -31,6 +31,7 @@ public final class Main
 		int port = FrameServer.DEFAULT_PORT;
 		String mode = "run";
 		boolean background = false;
+		String timerArg = null;
 		for (int i = 0; i < args.length; i++)
 		{
 			switch (args[i])
@@ -53,6 +54,15 @@ public final class Main
 				case "--swap-sides":
 					mode = "swap";
 					break;
+				case "--timer":
+					if (i + 1 >= args.length)
+					{
+						System.err.println("--timer needs a length such as 25m, or stop or pause");
+						System.exit(2);
+					}
+					mode = "timer";
+					timerArg = args[++i];
+					break;
 				case "-h":
 				case "--help":
 					usage();
@@ -64,6 +74,11 @@ public final class Main
 			}
 		}
 
+		if (mode.equals("timer"))
+		{
+			System.exit(TimerCommand.run(timerArg, port));
+			return;
+		}
 		SideMap sideMap = new SideMap(SideMap.defaultFile());
 		switch (mode)
 		{
@@ -93,7 +108,10 @@ public final class Main
 			+ "  --list          list the LED Matrix modules found\n"
 			+ "  --sensors       print the PC readings for 5 seconds (to check what this computer reports)\n"
 			+ "  --identify      show L and R on the modules for 5 seconds\n"
-			+ "  --swap-sides    swap which module is left and right, and remember it");
+			+ "  --swap-sides    swap which module is left and right, and remember it\n"
+			+ "  --timer LENGTH  start the countdown in the running app, such as 25m, 90s or 1m30s\n"
+			+ "  --timer pause   pause the countdown, or resume it\n"
+			+ "  --timer stop    stop the countdown, or dismiss its ending");
 	}
 
 	private static void run(int port, SideMap sideMap, boolean background) throws IOException, InterruptedException
@@ -101,8 +119,9 @@ public final class Main
 		Settings settings = new Settings(Settings.defaultFile());
 		DisplayManager displays = new DisplayManager(ModuleScanner::openAll, sideMap);
 		OshiStats stats = new OshiStats();
+		GpuStats gpus = new GpuStats();
 		GameStats game = new GameStats(settings::gamePort, System::currentTimeMillis);
-		SystemStats readings = m -> m.isGame() ? game.read(m) : stats.read(m);
+		SystemStats readings = m -> m.isGame() ? game.read(m) : m.isGpu() ? gpus.read(m) : stats.read(m);
 		Compositor compositor = new Compositor(displays, settings, readings, Clock.systemDefaultZone());
 		MainWindow[] window = new MainWindow[1];
 		boolean gui = !GraphicsEnvironment.isHeadless();
@@ -116,7 +135,7 @@ public final class Main
 		FrameServer server;
 		try
 		{
-			server = new FrameServer(port, displays, compositor, gui ? show : null);
+			server = new FrameServer(port, displays, compositor, gui ? show : null, compositor.countdown());
 		}
 		catch (java.net.BindException e)
 		{
@@ -131,6 +150,7 @@ public final class Main
 		}
 		displays.start();
 		stats.start();
+		gpus.start();
 		game.start();
 		compositor.start();
 		server.start();
@@ -153,6 +173,8 @@ public final class Main
 		{
 			compositor.close();
 			stats.close();
+			gpus.close();
+			game.close();
 			server.close();
 			displays.close();
 			done.countDown();
@@ -186,7 +208,18 @@ public final class Main
 	private static void sensors() throws InterruptedException
 	{
 		OshiStats stats = new OshiStats();
+		GpuStats gpus = new GpuStats();
+		List<GpuStats.Card> cards = gpus.cards();
+		if (cards.isEmpty())
+		{
+			System.out.println("GPUs: no AMD graphics cards found in /sys/class/drm");
+		}
+		for (GpuStats.Card card : cards)
+		{
+			System.out.println("GPU: " + card);
+		}
 		stats.start();
+		gpus.start();
 		for (int i = 0; i < 5; i++)
 		{
 			Thread.sleep(1000);
@@ -197,10 +230,12 @@ public final class Main
 				{
 					continue;
 				}
-				System.out.printf("%-12s %s%n", m.name().toLowerCase(), stats.read(m).text);
+				Reading r = m.isGpu() ? gpus.read(m) : stats.read(m);
+				System.out.printf("%-14s %s%n", m.name().toLowerCase(), r.text);
 			}
 		}
 		stats.close();
+		gpus.close();
 	}
 
 	private static void list(SideMap sideMap) throws IOException

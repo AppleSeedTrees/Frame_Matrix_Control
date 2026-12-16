@@ -2,7 +2,7 @@
 
 An open-source desktop app for the Framework Laptop 16 LED Matrix modules. It shows PC stats, fan speeds and more on the left and right modules, and lets other local apps, such as a RuneLite plugin, draw on them through a paired local API.
 
-**Status:** early work. The app has a window with a live preview, PC readings (CPU, memory, temperature, fan speed, network), a clock, and the connection for apps such as the RuneLite plugin. The paired API comes next.
+**Status:** early work. The app has a window with a live preview, PC readings (CPU, memory, temperature, fan speed, network, both GPUs), an ocean countdown timer, a clock, and the connection for apps such as the RuneLite plugin. The paired API comes next.
 
 ![The Frame Matrix Control window](docs/window.png) ![CPU flames and memory dashboard](docs/cpu-memory.png)
 
@@ -10,6 +10,8 @@ An open-source desktop app for the Framework Laptop 16 LED Matrix modules. It sh
 
 - A window with a live preview of both modules. Pick what each side shows: images from apps (such as the RuneLite plugin), a PC reading, a clock, or off.
 - PC readings: CPU usage, memory usage, CPU temperature (from this computer's idle temperature up to 100 °C), fan speed (against the fastest seen, at least 4000 RPM; the number is in hundreds of RPM), and network traffic (auto-scaled like Windows Task Manager to the busiest moment of the last minute; the number is the % of that scale). The window shows the exact reading under each side.
+- GPU readings for the Framework 16's two graphics chips: the **dGPU** (the Radeon RX 7700S graphics module) and the **iGPU** (the Radeon 780M in the processor, which drives the screen). Show either one in any style, or pick **GPU: dGPU over iGPU** to see both on one module: the dGPU bar grows up from the middle and the iGPU bar grows down, with a small D at the top and I at the bottom, so it is easy to see which one a game is using. When Linux has powered the dGPU down to save battery, its half goes dark with a dotted line, and the app never wakes it to read it: it checks the card's power state first and reads nothing else while it sleeps, and leaves an idle card alone long enough for it to go back to sleep. The readings come from the amdgpu driver in `/sys/class/drm`, so they are Linux only. `--sensors` lists which card is which.
+- An **ocean countdown timer**. Set the minutes in the window (or pick 5, 15 or 25) and press Start. While it runs it takes over both modules: the left one is water that drains from the top to the bottom with a rippling surface, and the right one shows the minutes over the seconds (or untick **Time left on the right module** to have both drain together). Paused, the water goes still and dims. At zero it plays a calm ending for about 18 seconds, never brighter than your brightness setting: **Ripples** (a drop falls and rings spread across both modules, three times, each softer), **Tide** (water washes in, draws back, comes in once more and settles) or **Swell** (a soft band of light rolls up both modules and back down, three times). Then a dim "00" breathes until you press Dismiss, or for 2 minutes, and the modules fade back to what they showed before. From a terminal or a keyboard shortcut: `--timer 25m`, `--timer pause`, `--timer stop`.
 - RuneLite readings: **Hitpoints**, **Prayer** and **XP to next level** (for the skill that last gained XP). For now these come from the **ESP32 XP Tracker** plugin on the RuneLite Plugin Hub, which serves them on this computer at `http://127.0.0.1:8080/update`. Install it from RuneLite's Plugin Hub and set **RuneLite port** in the window if you changed its Server Port. Without the plugin, or when logged out, the readings show "--". It has no run energy or special attack. Note that plugin listens on your whole network, not only this computer.
 - Each reading can be drawn in one of three styles:
   - **Flames:** a bar that fills from the bottom, with flames flickering along its top. The higher the reading, the taller and wilder the flames, with sparks above 80 %.
@@ -29,10 +31,12 @@ Needs Java 21.
 
 ```sh
 ./gradlew build
-java -jar build/libs/frame-matrix-control-0.6.0-all.jar              # open the window
-java -jar build/libs/frame-matrix-control-0.6.0-all.jar --background # run without the window
-java -jar build/libs/frame-matrix-control-0.6.0-all.jar --list       # list the modules found
-java -jar build/libs/frame-matrix-control-0.6.0-all.jar --sensors    # print the PC readings for 5 seconds
+java -jar build/libs/frame-matrix-control-0.7.0-all.jar              # open the window
+java -jar build/libs/frame-matrix-control-0.7.0-all.jar --background # run without the window
+java -jar build/libs/frame-matrix-control-0.7.0-all.jar --list       # list the modules found
+java -jar build/libs/frame-matrix-control-0.7.0-all.jar --sensors    # print the PC readings for 5 seconds
+java -jar build/libs/frame-matrix-control-0.7.0-all.jar --timer 25m  # start a 25 minute timer in the running app
+java -jar build/libs/frame-matrix-control-0.7.0-all.jar --timer stop # stop it, or dismiss its ending
 ```
 
 On Linux, install the udev rule in [`dist/`](dist/) so the app can open the modules without joining the `uucp` or `dialout` group, and use the systemd user service there to start it at login.

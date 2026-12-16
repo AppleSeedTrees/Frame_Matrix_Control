@@ -31,6 +31,11 @@ public final class Settings
 	/** The ESP32 XP Tracker plugin's "Server Port" setting; 8080 is its default. */
 	public static final int DEFAULT_GAME_PORT = 8080;
 	private int gamePort = DEFAULT_GAME_PORT;
+	/** The countdown timer: how it ends, the last length used, and whether the right module shows the time. */
+	private TimerEnding timerEnding = TimerEnding.RIPPLES;
+	public static final int DEFAULT_TIMER_MINUTES = 25;
+	private int timerMinutes = DEFAULT_TIMER_MINUTES;
+	private boolean timerDigits = true;
 
 	public Settings(Path file)
 	{
@@ -72,6 +77,57 @@ public final class Settings
 		{
 			gamePort = DEFAULT_GAME_PORT;
 		}
+		timerEnding = TimerEnding.parse(p.getProperty("timer.ending"), TimerEnding.RIPPLES);
+		try
+		{
+			timerMinutes = clampMinutes(Integer.parseInt(p.getProperty("timer.minutes", "" + DEFAULT_TIMER_MINUTES).trim()));
+		}
+		catch (NumberFormatException e)
+		{
+			timerMinutes = DEFAULT_TIMER_MINUTES;
+		}
+		timerDigits = !"false".equalsIgnoreCase(p.getProperty("timer.digits", "true").trim());
+	}
+
+	/** The animation the timer plays when it reaches zero. */
+	public synchronized TimerEnding timerEnding()
+	{
+		return timerEnding;
+	}
+
+	public synchronized void setTimerEnding(TimerEnding ending)
+	{
+		timerEnding = ending;
+		save();
+	}
+
+	/** The timer length last used in the window, in minutes. */
+	public synchronized int timerMinutes()
+	{
+		return timerMinutes;
+	}
+
+	public synchronized void setTimerMinutes(int minutes)
+	{
+		timerMinutes = clampMinutes(minutes);
+		save();
+	}
+
+	private static int clampMinutes(int minutes)
+	{
+		return Math.max(1, Math.min(99, minutes));
+	}
+
+	/** True: the right module shows minutes over seconds. False: both modules drain together. */
+	public synchronized boolean timerDigits()
+	{
+		return timerDigits;
+	}
+
+	public synchronized void setTimerDigits(boolean digits)
+	{
+		timerDigits = digits;
+		save();
 	}
 
 	/** Port of the RuneLite ESP32 XP Tracker plugin's local web server. */
@@ -197,6 +253,9 @@ public final class Settings
 		}
 		p.setProperty("brightness", Integer.toString(brightness));
 		p.setProperty("runelite.port", Integer.toString(gamePort));
+		p.setProperty("timer.ending", timerEnding.name().toLowerCase());
+		p.setProperty("timer.minutes", Integer.toString(timerMinutes));
+		p.setProperty("timer.digits", Boolean.toString(timerDigits));
 		try
 		{
 			Files.createDirectories(file.getParent());
