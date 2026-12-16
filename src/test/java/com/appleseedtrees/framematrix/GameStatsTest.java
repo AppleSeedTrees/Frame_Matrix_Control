@@ -111,4 +111,14 @@ public class GameStatsTest
 		assertEquals("HP 35", Metric.HITPOINTS.brief(GameStats.parse(SAMPLE).get(Metric.HITPOINTS)));
 		assertEquals("XP 63 %", Metric.XP.brief(GameStats.parse(SAMPLE).get(Metric.XP)));
 	}
+
+	@Test
+	public void skillXpReadsEachSkillsTotalAndNothingWhenLoggedOut()
+	{
+		Map<String, Long> xp = GameStats.skillXp(SAMPLE);
+		assertEquals(3, xp.size());
+		assertEquals(900000L, (long) xp.get("Woodcutting"));
+		assertTrue(GameStats.skillXp(SAMPLE.replace("\"logged_in\":true", "\"logged_in\":false")).isEmpty());
+		assertTrue(GameStats.skillXp("not json").isEmpty());
+	}
 }

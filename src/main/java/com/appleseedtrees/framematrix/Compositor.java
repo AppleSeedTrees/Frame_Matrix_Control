@@ -88,6 +88,17 @@ public final class Compositor implements FrameSink, AutoCloseable
 	static final long CORE_SAMPLE_MS = 500;
 	private final java.util.ArrayDeque<double[]> coreHistory = new java.util.ArrayDeque<>();
 	private long nextCoreSample = Long.MIN_VALUE;
+	/** Whether the screen is locked; set by the app, never locked in tests unless a test sets it. */
+	private volatile java.util.function.BooleanSupplier locked = () -> false;
+	/** Room light in lux, or -1 with no sensor. */
+	private volatile java.util.function.DoubleSupplier lux = () -> -1;
+	private final AmbientLight ambient = new AmbientLight();
+	/** The latest XP drop from RuneLite, or null. */
+	private volatile java.util.function.Supplier<GameAlerts.XpDrop> xpDrops = () -> null;
+	/** "Show what's unusual" keeps a little state per side, so a pick holds for a while. */
+	private final Map<Side, AutoMode> unusual = new EnumMap<>(Side.class);
+	/** What auto mode is showing on each side, for the window. */
+	private final Map<Side, Metric> autoShowing = new java.util.concurrent.ConcurrentHashMap<>();
 
 	public Compositor(DisplayManager displays, Settings settings, SystemStats stats, Clock clock)
 	{
@@ -102,6 +113,31 @@ public final class Compositor implements FrameSink, AutoCloseable
 	public void setBattery(java.util.function.IntSupplier battery)
 	{
 		this.battery = battery;
+	}
+
+	/** Where the lock setting learns whether the screen is locked. */
+	public void setLocked(java.util.function.BooleanSupplier locked)
+	{
+		this.locked = locked;
+	}
+
+	/** Where "Follow room light" reads the light, in lux (-1 with no sensor). */
+	public void setLux(java.util.function.DoubleSupplier lux)
+	{
+		this.lux = lux;
+	}
+
+	/** Where the XP drop pop-up learns of new XP. */
+	public void setXpDrops(java.util.function.Supplier<GameAlerts.XpDrop> xpDrops)
+	{
+		this.xpDrops = xpDrops;
+	}
+
+	/** The reading auto mode is showing on a side, or null when the side isn't in auto mode. */
+	public Metric autoShowing(Side side)
+	{
+		Source s = settings.source(side);
+		return s == Source.AUTO_ROTATE || s == Source.AUTO_UNUSUAL ? autoShowing.get(side) : null;
 	}
 
 	/** Where the heatmap reads each CPU thread's load, 0..1. */
@@ -206,9 +242,26 @@ public final class Compositor implements FrameSink, AutoCloseable
 		else
 		{
 			BatterySaver saving = batterySaving();
-			// Turned off on low battery; a timer the user started still shows.
-			left = saving == BatterySaver.BLANK ? null : imageFor(Side.LEFT, app);
-			right = saving == BatterySaver.BLANK ? null : imageFor(Side.RIGHT, app);
+			LockAction lock = locked.getAsBoolean() ? settings.lockAction() : LockAction.KEEP;
+			if (lock == LockAction.BLANK || saving == BatterySaver.BLANK)
+			{
+				// Turned off on lock or low battery; a timer the user started still shows.
+				left = null;
+				right = null;
+			}
+			else if (lock.animates())
+			{
+				double seconds = animationSeconds();
+				left = LockScene.render(lock, seconds, Side.LEFT);
+				right = LockScene.render(lock, seconds, Side.RIGHT);
+			}
+			else
+			{
+				left = imageFor(Side.LEFT, app);
+				right = imageFor(Side.RIGHT, app);
+				left = gameAlerts(Side.LEFT, left, now);
+				right = gameAlerts(Side.RIGHT, right, now);
+			}
 			CountdownTimer.State timerState = countdown.state();
 			if (timerState != CountdownTimer.State.IDLE)
 			{
@@ -231,6 +284,11 @@ public final class Compositor implements FrameSink, AutoCloseable
 			}
 		}
 		int peak = Settings.peakFor(settings.brightness());
+		double light = ambient.step(lux.getAsDouble(), settings.followLight());
+		if (light < 1)
+		{
+			peak = Math.max(Shading.DEFAULT_FLOOR, (int) Math.round(peak * light));
+		}
 		if (batterySaving() == BatterySaver.DIM)
 		{
 			peak = Math.max(Shading.DEFAULT_FLOOR, peak / 2);
@@ -268,6 +326,14 @@ public final class Compositor implements FrameSink, AutoCloseable
 					animationSeconds());
 			case APPS:
 				return app ? appFrame.imageFor(side) : null;
+			case AUTO_ROTATE:
+			case AUTO_UNUSUAL:
+				Metric pick = source == Source.AUTO_ROTATE
+					? AutoMode.rotate(clock.millis(), side, settings.autoSeconds(), stats::read)
+					: unusual.computeIfAbsent(side, k -> new AutoMode()).unusual(clock.millis(), stats::read, battery);
+				autoShowing.put(side, pick);
+				// Auto mode always shows the icon, since the reading changes under you.
+				return drawMetric(pick, settings.style(side), true, settings.peakLine(side));
 			case CORES:
 				return CoreHeatmap.render(new java.util.ArrayList<>(coreHistory));
 			case MIRROR_NETWORK:
@@ -344,6 +410,56 @@ public final class Compositor implements FrameSink, AutoCloseable
 			Reading r = stats.read(m);
 			history(m).add(r.available && !r.asleep ? r.fraction : Double.NaN);
 		}
+	}
+
+	/**
+	 * RuneLite extras over one side: the XP drop pop-up on the sides showing a
+	 * RuneLite reading (or the right side when neither does), and the warning
+	 * edge on both sides while Hitpoints or Prayer is low.
+	 */
+	private byte[] gameAlerts(Side side, byte[] img, long now)
+	{
+		GameAlerts.XpDrop drop = settings.xpDrops() ? xpDrops.get() : null;
+		if (drop != null && now - drop.at >= 0 && now - drop.at < GameAlerts.DROP_MS && dropSide(side))
+		{
+			img = GameAlerts.xpDrop(img, drop.amount, now - drop.at);
+		}
+		int warn = settings.warnPercent();
+		if (warn > 0)
+		{
+			boolean lowHp = low(Metric.HITPOINTS, warn);
+			boolean lowPrayer = low(Metric.PRAYER, warn);
+			if (lowHp || lowPrayer)
+			{
+				img = img == null ? new byte[Frame.PIXELS] : img.clone();
+				GameAlerts.pulse(img, animationSeconds(), lowHp, lowPrayer);
+			}
+		}
+		return img;
+	}
+
+	private boolean low(Metric metric, int percent)
+	{
+		Reading r = stats.read(metric);
+		return r.available && r.fraction * 100 < percent;
+	}
+
+	/** True when this side shows XP drops: it shows a RuneLite reading, or neither side does and it is the right. */
+	private boolean dropSide(Side side)
+	{
+		boolean leftGame = showsGame(Side.LEFT);
+		boolean rightGame = showsGame(Side.RIGHT);
+		if (!leftGame && !rightGame)
+		{
+			return side == Side.RIGHT;
+		}
+		return side == Side.LEFT ? leftGame : rightGame;
+	}
+
+	private boolean showsGame(Side side)
+	{
+		Source s = settings.source(side);
+		return s == Source.APPS || (s.metric() != null && s.metric().isGame());
 	}
 
 	/** Take this half-second's per-thread loads for the heatmap. */

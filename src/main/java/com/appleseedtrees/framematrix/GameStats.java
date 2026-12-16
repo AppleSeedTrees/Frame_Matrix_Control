@@ -43,6 +43,8 @@ public final class GameStats implements AutoCloseable
 	private volatile Map<Metric, Reading> readings = notRunning(8080);
 	private volatile long updatedAt;
 	private volatile String status = "Looking for the ESP32 XP Tracker plugin";
+	private final GameAlerts.XpTracker drops = new GameAlerts.XpTracker();
+	private volatile GameAlerts.XpDrop lastDrop;
 
 	public GameStats(IntSupplier port, LongSupplier clock)
 	{
@@ -70,6 +72,12 @@ public final class GameStats implements AutoCloseable
 		return readings.getOrDefault(metric, Reading.NONE);
 	}
 
+	/** The latest XP gain, or null before the first. The compositor shows it for a couple of seconds. */
+	public GameAlerts.XpDrop lastDrop()
+	{
+		return lastDrop;
+	}
+
 	/** One line for the window, such as "Connected to RuneLite on port 8080". */
 	public String status()
 	{
@@ -93,8 +101,19 @@ public final class GameStats implements AutoCloseable
 				return;
 			}
 			Map<Metric, Reading> next = parse(response.body());
+			long now = clock.getAsLong();
+			// After a gap (RuneLite closed, another account), start counting afresh rather than show one huge drop.
+			if (now - updatedAt > STALE_MS)
+			{
+				drops.update(null, now);
+			}
+			GameAlerts.XpDrop drop = drops.update(skillXp(response.body()), now);
+			if (drop != null)
+			{
+				lastDrop = drop;
+			}
 			readings = next;
-			updatedAt = clock.getAsLong();
+			updatedAt = now;
 			status = next.get(Metric.HITPOINTS).available || next.get(Metric.XP).available
 				? "RuneLite: connected on port " + p
 				: "RuneLite: plugin found on port " + p + ", not logged in";
@@ -139,6 +158,38 @@ public final class GameStats implements AutoCloseable
 		out.put(Metric.HITPOINTS, current(skills, "Hitpoints"));
 		out.put(Metric.PRAYER, current(skills, "Prayer"));
 		out.put(Metric.XP, xp(root, skills));
+		return out;
+	}
+
+	/** Each skill's total XP from one /update reply, or an empty map when logged out. Package-private for tests. */
+	static Map<String, Long> skillXp(String json)
+	{
+		Map<String, Long> out = new java.util.HashMap<>();
+		try
+		{
+			JsonElement e = JsonParser.parseString(json);
+			if (!e.isJsonObject())
+			{
+				return out;
+			}
+			JsonObject root = e.getAsJsonObject();
+			boolean loggedIn = root.has("logged_in") && root.get("logged_in").getAsBoolean();
+			if (!loggedIn || !root.has("skills") || !root.get("skills").isJsonObject())
+			{
+				return out;
+			}
+			for (Map.Entry<String, JsonElement> s : root.getAsJsonObject("skills").entrySet())
+			{
+				if (s.getValue().isJsonObject() && s.getValue().getAsJsonObject().has("xp"))
+				{
+					out.put(s.getKey(), s.getValue().getAsJsonObject().get("xp").getAsLong());
+				}
+			}
+		}
+		catch (RuntimeException e)
+		{
+			out.clear();
+		}
 		return out;
 	}
 

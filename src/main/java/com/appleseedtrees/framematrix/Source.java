@@ -35,6 +35,8 @@ public enum Source
 	PRAYER("RuneLite: Prayer", Metric.PRAYER),
 	XP("RuneLite: XP to next level", Metric.XP),
 	COMPACT("Compact: two readings", null),
+	AUTO_ROTATE("Auto: rotate readings", null),
+	AUTO_UNUSUAL("Auto: show what's unusual", null),
 	CLOCK("Clock", null),
 	OFF("Off", null);
 
@@ -47,7 +49,7 @@ public enum Source
 		this.metric = metric;
 	}
 
-	/** The reading this source draws, or null for sources that draw their own picture (apps, compact, the heatmap, the mirrored pairs, the GPU split, the clock) and off. */
+	/** The reading this source draws, or null for sources that draw their own picture (apps, compact, auto, the heatmap, the mirrored pairs, the GPU split, the clock) and off. */
 	public Metric metric()
 	{
 		return metric;

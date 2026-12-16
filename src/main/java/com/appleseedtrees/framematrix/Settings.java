@@ -45,6 +45,17 @@ public final class Settings
 	private BatterySaver batterySaver = BatterySaver.OFF;
 	public static final int DEFAULT_BATTERY_LEVEL = 20;
 	private int batteryLevel = DEFAULT_BATTERY_LEVEL;
+	/** What the modules do while the screen is locked. */
+	private LockAction lockAction = LockAction.KEEP;
+	/** Dim with the room's light, from the ambient light sensor. */
+	private boolean followLight;
+	/** Seconds each reading shows in "Auto: rotate readings". */
+	public static final int DEFAULT_AUTO_SECONDS = 10;
+	private int autoSeconds = DEFAULT_AUTO_SECONDS;
+	/** RuneLite extras: the XP drop pop-up, and the warning edge below this Hitpoints or Prayer percent (0 is off). */
+	private boolean xpDrops = true;
+	public static final int DEFAULT_WARN_PERCENT = 25;
+	private int warnPercent = DEFAULT_WARN_PERCENT;
 
 	public Settings(Path file)
 	{
@@ -107,6 +118,11 @@ public final class Settings
 		}
 		timerDigits = !"false".equalsIgnoreCase(p.getProperty("timer.digits", "true").trim());
 		batterySaver = BatterySaver.parse(p.getProperty("battery.saver"), BatterySaver.OFF);
+		lockAction = LockAction.parse(p.getProperty("lock.action"), LockAction.KEEP);
+		followLight = "true".equalsIgnoreCase(p.getProperty("light.follow", "false").trim());
+		autoSeconds = clamp(intProperty(p, "auto.seconds", DEFAULT_AUTO_SECONDS), 3, 120);
+		xpDrops = !"false".equalsIgnoreCase(p.getProperty("runelite.xpdrops", "true").trim());
+		warnPercent = clamp(intProperty(p, "runelite.warn", DEFAULT_WARN_PERCENT), 0, 90);
 		try
 		{
 			batteryLevel = clampBatteryLevel(Integer.parseInt(p.getProperty("battery.level", "" + DEFAULT_BATTERY_LEVEL).trim()));
@@ -115,6 +131,79 @@ public final class Settings
 		{
 			batteryLevel = DEFAULT_BATTERY_LEVEL;
 		}
+	}
+
+	private static int intProperty(Properties p, String key, int fallback)
+	{
+		try
+		{
+			return Integer.parseInt(p.getProperty(key, "" + fallback).trim());
+		}
+		catch (NumberFormatException e)
+		{
+			return fallback;
+		}
+	}
+
+	private static int clamp(int v, int lo, int hi)
+	{
+		return Math.max(lo, Math.min(hi, v));
+	}
+
+	public synchronized LockAction lockAction()
+	{
+		return lockAction;
+	}
+
+	public synchronized void setLockAction(LockAction action)
+	{
+		lockAction = action;
+		save();
+	}
+
+	public synchronized boolean followLight()
+	{
+		return followLight;
+	}
+
+	public synchronized void setFollowLight(boolean on)
+	{
+		followLight = on;
+		save();
+	}
+
+	public synchronized int autoSeconds()
+	{
+		return autoSeconds;
+	}
+
+	public synchronized void setAutoSeconds(int seconds)
+	{
+		autoSeconds = clamp(seconds, 3, 120);
+		save();
+	}
+
+	public synchronized boolean xpDrops()
+	{
+		return xpDrops;
+	}
+
+	public synchronized void setXpDrops(boolean on)
+	{
+		xpDrops = on;
+		save();
+	}
+
+	/** Hitpoints or Prayer below this percent pulses the edge of the modules; 0 turns it off. */
+	public synchronized int warnPercent()
+	{
+		return warnPercent;
+	}
+
+	public synchronized void setWarnPercent(int percent)
+	{
+		warnPercent = clamp(percent, 0, 90);
+		save();
 	}
 
 	/** What the modules do on battery at or below {@link #batteryLevel()}. */
@@ -354,6 +443,11 @@ public final class Settings
 		p.setProperty("timer.digits", Boolean.toString(timerDigits));
 		p.setProperty("battery.saver", batterySaver.name().toLowerCase());
 		p.setProperty("battery.level", Integer.toString(batteryLevel));
+		p.setProperty("lock.action", lockAction.name().toLowerCase());
+		p.setProperty("light.follow", Boolean.toString(followLight));
+		p.setProperty("auto.seconds", Integer.toString(autoSeconds));
+		p.setProperty("runelite.xpdrops", Boolean.toString(xpDrops));
+		p.setProperty("runelite.warn", Integer.toString(warnPercent));
 		try
 		{
 			Files.createDirectories(file.getParent());
