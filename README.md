@@ -10,20 +10,22 @@ An open-source desktop app for the Framework Laptop 16 LED Matrix modules. It sh
 
 - A window with a live preview of both modules. Pick what each side shows: images from apps (such as the RuneLite plugin), a PC reading, a clock, or off.
 - PC readings: CPU usage, memory usage, CPU temperature (from this computer's idle temperature up to 100 °C), fan speed (against the fastest seen, at least 4000 RPM; the number is in hundreds of RPM), and network traffic (auto-scaled like Windows Task Manager to the busiest moment of the last minute; the number is the % of that scale). The window shows the exact reading under each side.
-- GPU readings for the Framework 16's two graphics chips: the **dGPU** (the Radeon RX 7700S graphics module) and the **iGPU** (the Radeon 780M in the processor, which drives the screen). Show either one in any style, or pick **GPU: dGPU over iGPU** to see both on one module: the dGPU bar grows up from the middle and the iGPU bar grows down, with a small D at the top and I at the bottom, so it is easy to see which one a game is using. When Linux has powered the dGPU down to save battery, its half goes dark with a dotted line, and the app never wakes it to read it: it checks the card's power state first and reads nothing else while it sleeps, and leaves an idle card alone long enough for it to go back to sleep. The readings come from the amdgpu driver in `/sys/class/drm`, so they are Linux only. `--sensors` lists which card is which.
-- An **ocean countdown timer**. Set the minutes in the window (or pick 5, 15 or 25) and press Start. While it runs it takes over both modules: the left one is water that drains from the top to the bottom with a rippling surface, and the right one shows the minutes over the seconds (or untick **Time left on the right module** to have both drain together). Paused, the water goes still and dims. At zero it plays a calm ending for about 18 seconds, never brighter than your brightness setting: **Ripples** (a drop falls and rings spread across both modules, three times, each softer), **Tide** (water washes in, draws back, comes in once more and settles) or **Swell** (a soft band of light rolls up both modules and back down, three times). Then a dim "00" breathes until you press Dismiss, or for 2 minutes, and the modules fade back to what they showed before. From a terminal or a keyboard shortcut: `--timer 25m`, `--timer pause`, `--timer stop`.
+- GPU readings for the Framework 16's two graphics chips: the **dGPU** (the Radeon RX 7700S graphics module) and the **iGPU** (the Radeon 780M in the processor, which drives the screen). Show either one in any style, or pick **GPU: dGPU over iGPU** to see both on one module: the dGPU in the top half and the iGPU in the bottom half, each drawn in the side's style (Flames, Dashboard, Rain or Waterfall), with a tiny D at the top and I at the bottom, so it is easy to see which one a game is using. When Linux has powered the dGPU down to save battery, its half goes dark with a dotted line, and the app never wakes it to read it: it checks the card's power state first and reads nothing else while it sleeps, and leaves an idle card alone long enough for it to go back to sleep. The readings come from the amdgpu driver in `/sys/class/drm`, so they are Linux only. `--sensors` lists which card is which.
+- An **ocean countdown timer**. Set the minutes in the window (or pick 5, 15 or 25) and press Start. The timer has its own tab in the window, and the tab shows the time left while it runs. While it runs it takes over both modules: the left one is water that drains from the top to the bottom with a rippling surface, and the right one shows the minutes over the seconds (or untick **Time left on the right module** to have both drain together). Paused, the water goes still and dims. At zero it plays a calm ending for about 18 seconds, never brighter than your brightness setting: **Ripples** (a drop falls and rings spread across both modules, three times, each softer), **Tide** (water washes in, draws back, comes in once more and settles) or **Swell** (a soft band of light rolls up both modules and back down, three times). Then a dim "00" breathes until you press Dismiss, or for 2 minutes, and the modules fade back to what they showed before. From a terminal or a keyboard shortcut: `--timer 25m`, `--timer pause`, `--timer stop`.
 - RuneLite readings: **Hitpoints**, **Prayer** and **XP to next level** (for the skill that last gained XP). For now these come from the **ESP32 XP Tracker** plugin on the RuneLite Plugin Hub, which serves them on this computer at `http://127.0.0.1:8080/update`. Install it from RuneLite's Plugin Hub and set **RuneLite port** in the window if you changed its Server Port. Without the plugin, or when logged out, the readings show "--". It has no run energy or special attack. Note that plugin listens on your whole network, not only this computer.
-- Each reading can be drawn in one of three styles:
+- Each reading can be drawn in one of four styles:
   - **Flames:** a bar that fills from the bottom, with flames flickering along its top. The higher the reading, the taller and wilder the flames, with sparks above 80 %.
   - **Dashboard:** a 90s car dashboard readout. A two-digit number sits at the top, and below it a stack of segments, each flush right and longer than the one below, lights up like a tachometer. Unlit segments glow faintly, and the number blinks above 90 %. "--" means this computer has no such sensor.
   - **Rain:** a tank of water that fills from the bottom, with a gently rippling two-row surface. Raindrops, each a bright pixel with one dim pixel trailing it, fall one row per display update and splash into the water. The fuller the tank, the more drops fall.
+  - **Waterfall:** the last 34 seconds, one row a second. The newest row is at the bottom and older rows climb up the module, dimmer as they age. In each row the reading is how far a line reaches across from the left, so a spike stays in view for half a minute.
 - **Compact: two readings** puts two narrow flame bars on one module, so two modules can show four readings and one module can show two. Choose it in the side's **Shows** menu, then pick the reading for each bar in the two menus below it.
-- A brightness slider, an Identify button that shows L and R on the modules, and a Swap sides button.
+- A **Display** tab with Brightness (how bright the brightest pixels are) and Contrast (how much darker the dim pixels are; 0 is the original look), and the RuneLite port. Raise Contrast if dim pixels look nearly as bright as lit ones on your panels. The preview in the window follows both sliders.
+- An Identify button that shows L and R on the modules, and a Swap sides button.
 - Closing the window keeps the displays running. Opening the app again brings the window back; Quit turns the displays off and stops the app.
 - Finds the LED Matrix modules (USB `32AC:0020`) and works out which is left and which is right.
 - Listens on `127.0.0.1:18765` for frames from local apps and draws them. See [PROTOCOL.md](PROTOCOL.md).
 - Handles the firmware's quirks: a 5 ms gap between writes (both modules are written in turn, so they update together about 10 times a second), a resend every 20 s so the modules don't fall asleep, and sleep after 30 s with no frames.
-- Dims in software with a gamma 2.2 curve (default peak 51, floor 3), with the modules' own brightness at 255.
+- Dims in software with a gamma curve (default peak 51, floor 3, gamma 2.2), with the modules' own brightness at 255. Contrast steepens the curve up to gamma 5 and lowers the floor to 1, which pushes dim pixels darker and leaves the brightest where Brightness put them.
 
 ## Run it
 
@@ -31,12 +33,12 @@ Needs Java 21.
 
 ```sh
 ./gradlew build
-java -jar build/libs/frame-matrix-control-0.7.0-all.jar              # open the window
-java -jar build/libs/frame-matrix-control-0.7.0-all.jar --background # run without the window
-java -jar build/libs/frame-matrix-control-0.7.0-all.jar --list       # list the modules found
-java -jar build/libs/frame-matrix-control-0.7.0-all.jar --sensors    # print the PC readings for 5 seconds
-java -jar build/libs/frame-matrix-control-0.7.0-all.jar --timer 25m  # start a 25 minute timer in the running app
-java -jar build/libs/frame-matrix-control-0.7.0-all.jar --timer stop # stop it, or dismiss its ending
+java -jar build/libs/frame-matrix-control-0.8.0-all.jar              # open the window
+java -jar build/libs/frame-matrix-control-0.8.0-all.jar --background # run without the window
+java -jar build/libs/frame-matrix-control-0.8.0-all.jar --list       # list the modules found
+java -jar build/libs/frame-matrix-control-0.8.0-all.jar --sensors    # print the PC readings for 5 seconds
+java -jar build/libs/frame-matrix-control-0.8.0-all.jar --timer 25m  # start a 25 minute timer in the running app
+java -jar build/libs/frame-matrix-control-0.8.0-all.jar --timer stop # stop it, or dismiss its ending
 ```
 
 On Linux, install the udev rule in [`dist/`](dist/) so the app can open the modules without joining the `uucp` or `dialout` group, and use the systemd user service there to start it at login.

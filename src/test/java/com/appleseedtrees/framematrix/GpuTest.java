@@ -1,5 +1,6 @@
 package com.appleseedtrees.framematrix;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -162,53 +163,87 @@ public class GpuTest
 	}
 
 	@Test
-	public void splitGrowsUpAndDownFromTheMiddle()
+	public void splitDrawsEachCardInItsOwnPanel()
 	{
-		byte[] img = GpuSplit.render(1, false, 0.5);
-		// dGPU full: rows 5..15 lit, with a dark gap on row 16.
-		assertEquals(GpuSplit.DGPU_LEVEL, at(img, 0, GpuSplit.MIDDLE - 1));
-		assertEquals(GpuSplit.DGPU_LEVEL, at(img, 8, GpuSplit.MIDDLE - GpuSplit.BAR_ROWS));
-		assertEquals(0, at(img, 0, GpuSplit.MIDDLE));
-		assertEquals(0, at(img, 0, GpuSplit.MIDDLE - GpuSplit.BAR_ROWS - 1));
-		// iGPU half: 5.5 rows down from row 17; the sixth row is half lit.
-		assertEquals(GpuSplit.IGPU_LEVEL, at(img, 4, 17));
-		assertEquals(GpuSplit.IGPU_LEVEL, at(img, 4, 21));
-		assertEquals(Math.round(GpuSplit.IGPU_LEVEL * 0.5), at(img, 4, 22));
-		assertEquals(0, at(img, 4, 23));
-		// Labels: D on top, I at the bottom.
+		byte[] img = GpuSplit.render(Style.DASHBOARD, GpuSplit.Card.of(1), GpuSplit.Card.of(0.5), 0);
+		// Tiny labels: D on rows 0-2, I on the last three rows.
 		assertEquals(GpuSplit.LABEL, at(img, 3, 0));
-		assertEquals(GpuSplit.LABEL, at(img, 4, Frame.HEIGHT - 3));
+		assertEquals(GpuSplit.LABEL, at(img, 4, Frame.HEIGHT - 2));
+		// The rows between the labels and the panels, and between the panels, stay dark.
+		for (int x = 0; x < Frame.WIDTH; x++)
+		{
+			assertEquals(0, at(img, x, 3));
+			assertEquals(0, at(img, x, 16));
+			assertEquals(0, at(img, x, 17));
+			assertEquals(0, at(img, x, 30));
+		}
+		// Each panel is the dashboard drawn 12 rows tall, moved into place.
+		byte[] top = DashMeter.renderShort(1, 99, 0, GpuSplit.PANEL_ROWS);
+		byte[] bottom = DashMeter.renderShort(0.5, 50, 7.3, GpuSplit.PANEL_ROWS);
+		for (int x = 0; x < Frame.WIDTH; x++)
+		{
+			for (int y = 0; y < GpuSplit.PANEL_ROWS; y++)
+			{
+				assertEquals(top[Frame.index(x, y)] & 0xFF, at(img, x, GpuSplit.DGPU_TOP + y));
+				assertEquals(bottom[Frame.index(x, y)] & 0xFF, at(img, x, GpuSplit.IGPU_TOP + y));
+			}
+		}
+	}
+
+	@Test
+	public void everyStyleStaysInsideItsPanel()
+	{
+		for (Style style : Style.values())
+		{
+			for (double t = 0; t < 3; t += 0.1)
+			{
+				byte[] panel = GpuSplit.panel(style, new GpuSplit.Card(1, 99, false, new double[]{1, 0.5, 0}), t);
+				for (int x = 0; x < Frame.WIDTH; x++)
+				{
+					for (int y = GpuSplit.PANEL_ROWS; y < Frame.HEIGHT; y++)
+					{
+						assertEquals(style + " at " + t, 0, at(panel, x, y));
+					}
+				}
+			}
+		}
 	}
 
 	@Test
 	public void asleepShowsADottedLineAndADimLabel()
 	{
-		byte[] img = GpuSplit.render(0.8, true, 0);
-		for (int y = 0; y <= GpuSplit.MIDDLE - 1; y++)
+		for (Style style : Style.values())
 		{
-			for (int x = 0; x < Frame.WIDTH; x++)
+			byte[] img = GpuSplit.render(style, GpuSplit.Card.off(), GpuSplit.Card.of(0), 0);
+			int line = GpuSplit.DGPU_TOP + GpuSplit.PANEL_ROWS - 1;
+			for (int y = 0; y < line; y++)
 			{
-				assertTrue(at(img, x, y) <= GpuSplit.ASLEEP_LABEL);
+				for (int x = 0; x < Frame.WIDTH; x++)
+				{
+					assertTrue(at(img, x, y) <= GpuSplit.ASLEEP_LABEL);
+				}
 			}
+			assertEquals(GpuSplit.ASLEEP_LINE, at(img, 0, line));
+			assertEquals(0, at(img, 1, line));
+			assertEquals(GpuSplit.ASLEEP_LABEL, at(img, 3, 0));
 		}
-		assertEquals(GpuSplit.ASLEEP_LINE, at(img, 0, GpuSplit.MIDDLE));
-		assertEquals(0, at(img, 1, GpuSplit.MIDDLE));
-		assertEquals(GpuSplit.ASLEEP_LABEL, at(img, 3, 0));
 	}
 
 	@Test
-	public void compositorDrawsTheSplitFromBothReadings()
+	public void compositorDrawsTheSplitInTheSidesStyle()
 	{
 		Settings settings = new Settings(null);
 		settings.setSource(Side.LEFT, Source.GPU_SPLIT);
+		settings.setStyle(Side.LEFT, Style.FLAMES);
 		settings.setSource(Side.RIGHT, Source.OFF);
 		SystemStats stats = m -> m == Metric.GPU_DISCRETE ? Reading.asleep("asleep")
 			: m == Metric.GPU_INTEGRATED ? new Reading(0.3, 30, "30", true) : Reading.unavailable("x");
-		Compositor c = new Compositor(new DisplayManager(ArrayList::new, new SideMap(null)), settings, stats,
-			new CompositorTest.TestClock());
+		CompositorTest.TestClock clock = new CompositorTest.TestClock();
+		Compositor c = new Compositor(new DisplayManager(ArrayList::new, new SideMap(null)), settings, stats, clock);
 		c.tick();
-		assertEquals(GpuSplit.ASLEEP_LINE, at(c.snapshot().left, 0, GpuSplit.MIDDLE));
-		assertEquals(GpuSplit.IGPU_LEVEL, at(c.snapshot().left, 0, GpuSplit.MIDDLE + 1));
+		double t = Math.round(clock.millis / 100.0) * 100 / 1000.0;
+		assertArrayEquals(GpuSplit.render(Style.FLAMES, GpuSplit.Card.off(),
+			new GpuSplit.Card(0.3, 30, false, new double[GpuSplit.PANEL_ROWS - 1]), t), c.snapshot().left);
 		assertEquals(Source.GPU_DISCRETE, Source.parse("gpu_discrete", Source.APPS));
 		assertTrue(Metric.GPU_INTEGRATED.isGpu());
 		assertFalse(Metric.GPU_INTEGRATED.isGame());

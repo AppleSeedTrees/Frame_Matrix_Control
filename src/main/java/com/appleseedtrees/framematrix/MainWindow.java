@@ -21,8 +21,8 @@ import javax.swing.Timer;
 import javax.swing.WindowConstants;
 
 /**
- * The app's window: a live preview of both modules, what each side shows,
- * brightness, and the side controls. Closing it hides it; the displays keep
+ * The app's window: a live preview of both modules, what each side shows, and
+ * two tabs under them: Display (brightness, contrast, RuneLite) and Timer. Closing it hides it; the displays keep
  * running until Quit.
  */
 final class MainWindow extends JFrame
@@ -37,6 +37,9 @@ final class MainWindow extends JFrame
 	private final Map<Side, JLabel> readingLabels = new EnumMap<>(Side.class);
 	private final Map<Side, JComboBox<Style>> stylePickers = new EnumMap<>(Side.class);
 	private final JLabel brightnessLabel = new JLabel();
+	private final JLabel contrastLabel = new JLabel();
+	private final javax.swing.JTabbedPane tabs = new javax.swing.JTabbedPane();
+	private static final int TIMER_TAB = 1;
 	private final JLabel appStatus = new JLabel("No app is sending images right now.");
 	private boolean shownOnce;
 	private final java.util.function.Supplier<String> gameStatus;
@@ -139,7 +142,7 @@ final class MainWindow extends JFrame
 		{
 			Source chosen = settings.source(side);
 			cards.show(options, chosen == Source.COMPACT ? "compact" : "style");
-			style.setEnabled(chosen.metric() != null);
+			style.setEnabled(chosen.metric() != null || chosen == Source.GPU_SPLIT);
 		};
 		picker.addActionListener(e ->
 		{
@@ -163,33 +166,10 @@ final class MainWindow extends JFrame
 		JPanel p = new JPanel();
 		p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
 
-		JPanel brightness = new JPanel(new BorderLayout(8, 0));
-		brightness.add(brightnessLabel, BorderLayout.WEST);
-		JSlider slider = new JSlider(1, 100, settings.brightness());
-		slider.addChangeListener(e ->
-		{
-			settings.setBrightness(slider.getValue());
-			updateBrightnessLabel();
-		});
-		brightness.add(slider, BorderLayout.CENTER);
-		updateBrightnessLabel();
-		p.add(brightness);
-		p.add(Box.createVerticalStrut(8));
-		p.add(timerControls());
-		p.add(Box.createVerticalStrut(8));
-
-		// RuneLite readings come from the ESP32 XP Tracker plugin's local web server.
-		JPanel game = new JPanel(new BorderLayout(8, 0));
-		game.add(new JLabel("RuneLite port"), BorderLayout.WEST);
-		javax.swing.JSpinner port = new javax.swing.JSpinner(
-			new javax.swing.SpinnerNumberModel(settings.gamePort(), 1, 65535, 1));
-		port.setEditor(new javax.swing.JSpinner.NumberEditor(port, "#"));
-		port.setToolTipText("The \"Server Port\" setting of the ESP32 XP Tracker plugin in RuneLite (8080 unless you changed it)");
-		port.addChangeListener(e -> settings.setGamePort((Integer) port.getValue()));
-		game.add(port, BorderLayout.CENTER);
-		gameLabel.setFont(gameLabel.getFont().deriveFont(gameLabel.getFont().getSize2D() - 1f));
-		game.add(gameLabel, BorderLayout.SOUTH);
-		p.add(game);
+		tabs.addTab("Display", padded(displayControls()));
+		tabs.addTab("Timer", padded(timerControls()));
+		tabs.setAlignmentX(CENTER_ALIGNMENT);
+		p.add(tabs);
 		p.add(Box.createVerticalStrut(8));
 
 		JPanel buttons = new JPanel();
@@ -219,6 +199,72 @@ final class MainWindow extends JFrame
 		return p;
 	}
 
+	private static JPanel padded(JPanel inner)
+	{
+		JPanel p = new JPanel(new BorderLayout());
+		p.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+		p.add(inner, BorderLayout.NORTH);
+		return p;
+	}
+
+	/**
+	 * Brightness sets the brightest pixel; Contrast pushes the dim ones darker
+	 * without changing the brightest. Then the RuneLite port.
+	 */
+	private JPanel displayControls()
+	{
+		JPanel p = new JPanel(new GridBagLayout());
+		GridBagConstraints c = new GridBagConstraints();
+		c.gridy = 0;
+		c.insets = new Insets(0, 0, 6, 8);
+		c.anchor = GridBagConstraints.WEST;
+
+		JSlider brightness = new JSlider(1, 100, settings.brightness());
+		brightness.setToolTipText("How bright the brightest pixels are");
+		brightness.addChangeListener(e ->
+		{
+			settings.setBrightness(brightness.getValue());
+			updateSliderLabels();
+		});
+		addRow(p, c, brightnessLabel, brightness);
+
+		JSlider contrast = new JSlider(0, 100, settings.contrast());
+		contrast.setToolTipText("Higher makes dim pixels darker, so they stand apart from bright ones. 0 is the original look.");
+		contrast.addChangeListener(e ->
+		{
+			settings.setContrast(contrast.getValue());
+			updateSliderLabels();
+		});
+		addRow(p, c, contrastLabel, contrast);
+		updateSliderLabels();
+
+		// RuneLite readings come from the ESP32 XP Tracker plugin's local web server.
+		javax.swing.JSpinner port = new javax.swing.JSpinner(
+			new javax.swing.SpinnerNumberModel(settings.gamePort(), 1, 65535, 1));
+		port.setEditor(new javax.swing.JSpinner.NumberEditor(port, "#"));
+		port.setToolTipText("The \"Server Port\" setting of the ESP32 XP Tracker plugin in RuneLite (8080 unless you changed it)");
+		port.addChangeListener(e -> settings.setGamePort((Integer) port.getValue()));
+		JPanel portRow = new JPanel(new BorderLayout(8, 0));
+		portRow.add(port, BorderLayout.WEST);
+		gameLabel.setFont(gameLabel.getFont().deriveFont(gameLabel.getFont().getSize2D() - 1f));
+		portRow.add(gameLabel, BorderLayout.CENTER);
+		addRow(p, c, new JLabel("RuneLite port"), portRow);
+		return p;
+	}
+
+	private static void addRow(JPanel p, GridBagConstraints c, java.awt.Component label, java.awt.Component field)
+	{
+		c.gridx = 0;
+		c.weightx = 0;
+		c.fill = GridBagConstraints.NONE;
+		p.add(label, c);
+		c.gridx = 1;
+		c.weightx = 1;
+		c.fill = GridBagConstraints.HORIZONTAL;
+		p.add(field, c);
+		c.gridy++;
+	}
+
 	/**
 	 * The countdown timer: a length in minutes with three quick picks, start, pause
 	 * and cancel, how it ends, and whether the right module shows the time left.
@@ -230,7 +276,7 @@ final class MainWindow extends JFrame
 		p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
 
 		JPanel row = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
-		row.add(new JLabel("Timer"));
+		row.add(new JLabel("Length"));
 		javax.swing.JSpinner minutes = new javax.swing.JSpinner(
 			new javax.swing.SpinnerNumberModel(settings.timerMinutes(), 1, 99, 1));
 		minutes.setToolTipText("Minutes");
@@ -271,15 +317,20 @@ final class MainWindow extends JFrame
 		digits.setToolTipText("Off: both modules drain together");
 		digits.addActionListener(e -> settings.setTimerDigits(digits.isSelected()));
 		options.add(digits);
-		timerStatus.setFont(timerStatus.getFont().deriveFont(timerStatus.getFont().getSize2D() - 1f));
-		options.add(timerStatus);
+		p.add(Box.createVerticalStrut(6));
 		p.add(options);
+		timerStatus.setFont(timerStatus.getFont().deriveFont(timerStatus.getFont().getSize2D() - 1f));
+		JPanel status = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
+		status.add(timerStatus);
+		p.add(Box.createVerticalStrut(6));
+		p.add(status);
 		return p;
 	}
 
-	private void updateBrightnessLabel()
+	private void updateSliderLabels()
 	{
 		brightnessLabel.setText("Brightness " + settings.brightness() + "%");
+		contrastLabel.setText("Contrast " + settings.contrast() + "%");
 	}
 
 	private void refresh()
@@ -290,9 +341,10 @@ final class MainWindow extends JFrame
 		}
 		Compositor.Snapshot snap = compositor.snapshot();
 		Map<Side, String> ports = displays.ports();
+		Shading shading = snap.shading();
 		for (Side side : Side.values())
 		{
-			previews.get(side).setImage(snap.image(side));
+			previews.get(side).setImage(snap.image(side), shading);
 			String port = ports.get(side);
 			portLabels.get(side).setText(port == null ? "Not connected" : port);
 			Source source = settings.source(side);
@@ -324,6 +376,10 @@ final class MainWindow extends JFrame
 		timerPause.setEnabled(state == CountdownTimer.State.RUNNING || state == CountdownTimer.State.PAUSED);
 		timerCancel.setText(state == CountdownTimer.State.ENDING || state == CountdownTimer.State.DONE ? "Dismiss" : "Cancel");
 		timerCancel.setEnabled(state != CountdownTimer.State.IDLE && state != CountdownTimer.State.FADING);
+		// The tab shows the time left, so a running timer is visible from the Display tab too.
+		boolean counting = state == CountdownTimer.State.RUNNING || state == CountdownTimer.State.PAUSED;
+		tabs.setTitleAt(TIMER_TAB, counting ? "Timer  " + CountdownTimer.clockText(timer.remainingMs())
+			+ (state == CountdownTimer.State.PAUSED ? " (paused)" : "") : "Timer");
 		appStatus.setText(snap.appSending ? "An app (RuneLite) is sending images." : "No app is sending images right now.");
 	}
 

@@ -45,6 +45,9 @@ public final class DisplayManager implements AutoCloseable
 	private volatile Map<Side, String> ports = new EnumMap<>(Side.class);
 	private Frame current;
 	private Shading shading = Shading.defaults();
+	/** The Contrast slider, 0..100; set from any thread, applied on the I/O thread. */
+	private volatile int contrast;
+	private int shadingContrast;
 	private long lastFrameAt;
 	/** When each side last had a frame written to it, for the keepalive. */
 	private final Map<Side, Long> lastWriteAt = new EnumMap<>(Side.class);
@@ -151,6 +154,18 @@ public final class DisplayManager implements AutoCloseable
 		});
 	}
 
+	/** The Contrast slider, 0..100. Takes effect with the next frame. */
+	public void setContrast(int value)
+	{
+		contrast = Math.max(0, Math.min(100, value));
+	}
+
+	/** The shading the modules use now, for tests. */
+	Shading shading()
+	{
+		return shading;
+	}
+
 	public boolean isSleeping()
 	{
 		return sleeping;
@@ -163,9 +178,12 @@ public final class DisplayManager implements AutoCloseable
 		long now = clock.getAsLong();
 		lastFrameAt = now;
 		current = frame;
-		if (frame.peak() > 0 && frame.peak() != shading.peak())
+		int peak = frame.peak() > 0 ? frame.peak() : shading.peak();
+		int c = contrast;
+		if (peak != shading.peak() || c != shadingContrast)
 		{
-			shading = new Shading(frame.peak(), Shading.DEFAULT_FLOOR, Shading.DEFAULT_GAMMA);
+			shading = Shading.forContrast(peak, c);
+			shadingContrast = c;
 		}
 		boolean woke = sleeping;
 		sleeping = false;

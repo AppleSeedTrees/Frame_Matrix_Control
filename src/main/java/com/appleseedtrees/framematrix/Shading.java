@@ -40,6 +40,23 @@ public final class Shading
 		}
 	}
 
+	/** Gamma at the Contrast slider's far right: dim pixels sink much further below bright ones. */
+	static final double MAX_CONTRAST_GAMMA = 5.0;
+
+	/**
+	 * Shading for a peak (from the Brightness slider) and a contrast, 0..100 (from
+	 * the Contrast slider). Contrast 0 is the original look (gamma 2.2, floor 3).
+	 * Raising it steepens the curve, so the brightest pixels stay at the peak while
+	 * dim ones get darker, and lowers the floor to the module's dimmest step, 1.
+	 */
+	public static Shading forContrast(int peak, int contrast)
+	{
+		double c = clamp(contrast, 0, 100) / 100.0;
+		double gamma = DEFAULT_GAMMA + (MAX_CONTRAST_GAMMA - DEFAULT_GAMMA) * c;
+		int floor = Math.max(1, (int) Math.round(DEFAULT_FLOOR - 4 * c));
+		return new Shading(peak, floor, gamma);
+	}
+
 	public static Shading defaults()
 	{
 		return new Shading(DEFAULT_PEAK, DEFAULT_FLOOR, DEFAULT_GAMMA);
