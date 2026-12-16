@@ -30,9 +30,20 @@ final class RainBar
 
 	static byte[] render(double fill, double seconds)
 	{
+		return render(fill, seconds, H);
+	}
+
+	/**
+	 * Rain in rows {@code 0 .. rows - 1} only, for half-height panels; the sky
+	 * above the tank shrinks with the panel.
+	 */
+	static byte[] render(double fill, double seconds, int rows)
+	{
+		final int H = Math.max(4, Math.min(RainBar.H, rows));
+		int headroom = H == RainBar.H ? HEADROOM : Math.max(2, (int) Math.round(HEADROOM * H / (double) RainBar.H));
 		fill = Math.max(0, Math.min(1, fill));
 		byte[] img = new byte[Frame.PIXELS];
-		double level = HEADROOM + (H - HEADROOM - 1) * (1 - fill);
+		double level = headroom + (H - headroom - 1) * (1 - fill);
 
 		// Water: the surface rides a slow swell across the columns, two rows deep.
 		int[] surface = new int[W];
@@ -71,23 +82,23 @@ final class RainBar
 			int ground = surface[x];
 			if (row < ground)
 			{
-				put(img, x, row, HEAD);
-				put(img, x, row - 1, TRAIL);
+				put(img, x, row, HEAD, H);
+				put(img, x, row - 1, TRAIL, H);
 			}
 			else if (row == ground)
 			{
 				// Splash: the drop hits the water and flicks up to either side.
-				put(img, x - 1, ground - 1, 140);
-				put(img, x + 1, ground - 1, 140);
-				put(img, x, ground, 255);
+				put(img, x - 1, ground - 1, 140, H);
+				put(img, x + 1, ground - 1, 140, H);
+				put(img, x, ground, 255, H);
 			}
 		}
 		return img;
 	}
 
-	private static void put(byte[] img, int x, int y, int level)
+	private static void put(byte[] img, int x, int y, int level, int rows)
 	{
-		if (x < 0 || x >= W || y < 0 || y >= H)
+		if (x < 0 || x >= W || y < 0 || y >= rows)
 		{
 			return;
 		}

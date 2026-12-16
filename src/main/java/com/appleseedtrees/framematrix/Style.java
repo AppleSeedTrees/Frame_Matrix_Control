@@ -5,7 +5,8 @@ public enum Style
 {
 	FLAMES("Flames"),
 	DASHBOARD("Dashboard"),
-	RAIN("Rain");
+	RAIN("Rain"),
+	WATERFALL("Waterfall");
 
 	private final String label;
 

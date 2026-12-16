@@ -16,6 +16,7 @@ final class MatrixPreview extends JComponent
 	private static final Color OFF = new Color(0x2c, 0x2c, 0x30);
 
 	private byte[] image = new byte[Frame.PIXELS];
+	private Shading shading = Shading.defaults();
 
 	MatrixPreview()
 	{
@@ -24,9 +25,11 @@ final class MatrixPreview extends JComponent
 		setMinimumSize(size);
 	}
 
-	void setImage(byte[] image)
+	/** Show an image as the modules show it, with the brightness and contrast they use. */
+	void setImage(byte[] image, Shading shading)
 	{
 		this.image = image;
+		this.shading = shading;
 		repaint();
 	}
 
@@ -42,22 +45,28 @@ final class MatrixPreview extends JComponent
 		g.setColor(BACKGROUND);
 		g.fillRoundRect(ox, oy, w, h, 12, 12);
 		byte[] img = image;
+		Shading sh = shading;
 		for (int x = 0; x < Frame.WIDTH; x++)
 		{
 			for (int y = 0; y < Frame.HEIGHT; y++)
 			{
 				int level = img[Frame.index(x, y)] & 0xFF;
-				g.setColor(level == 0 ? OFF : colorFor(level));
+				g.setColor(level == 0 ? OFF : colorFor(sh.map(level), sh.peak()));
 				g.fillOval(ox + PAD + x * CELL + 1, oy + PAD + y * CELL + 1, CELL - 2, CELL - 2);
 			}
 		}
 		g.dispose();
 	}
 
-	/** Lit pixels from dim to full white, so shades in the image stay visible on screen. */
-	private static Color colorFor(int level)
+	/**
+	 * Lit pixels from dim to full white. The value sent to the module is turned
+	 * back into how bright it looks (eyes see light on a gamma curve), relative to
+	 * the brightest pixel, so raising Contrast darkens the dim pixels here too.
+	 */
+	static Color colorFor(int sent, int peak)
 	{
-		int v = 90 + level * 165 / 255;
+		double look = Math.pow(Math.max(0, Math.min(1, sent / (double) Math.max(1, peak))), 1 / 2.2);
+		int v = 60 + (int) Math.round(195 * look);
 		return new Color(v, v, Math.min(255, v + 10));
 	}
 }

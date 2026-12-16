@@ -71,4 +71,37 @@ final class DashMeter
 		}
 		return img;
 	}
+
+	/**
+	 * A short dashboard for a half-height panel: the two digits at normal size on
+	 * top, and under them one-row segments that widen as they climb.
+	 *
+	 * @param rows panel height, at least 9
+	 */
+	static byte[] renderShort(double used, int number, double seconds, int rows)
+	{
+		byte[] img = new byte[Frame.PIXELS];
+		int segments = Math.max(2, rows - Digits.HEIGHT - 1);
+		int lit = (int) Math.round(Math.max(0, Math.min(1, used)) * segments);
+		for (int i = 0; i < segments; i++)
+		{
+			int y = rows - 1 - i;
+			int length = 1 + (int) Math.round(i * (Frame.WIDTH - 1) / (double) (segments - 1));
+			int level = i < lit ? LIT : GHOST;
+			for (int x = Frame.WIDTH - length; x < Frame.WIDTH; x++)
+			{
+				img[Frame.index(x, y)] = (byte) level;
+			}
+		}
+		boolean blinkOff = used >= 0.9 && (long) Math.floor(seconds * 2) % 2 == 1;
+		if (number < 0)
+		{
+			Digits.drawDashes(img, 0, 1, 255);
+		}
+		else if (!blinkOff)
+		{
+			Digits.drawPair(img, Math.min(99, number), 0, 1, 255);
+		}
+		return img;
+	}
 }
