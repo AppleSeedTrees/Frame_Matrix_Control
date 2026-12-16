@@ -38,6 +38,10 @@ public final class Settings
 	public static final int DEFAULT_TIMER_MINUTES = 25;
 	private int timerMinutes = DEFAULT_TIMER_MINUTES;
 	private boolean timerDigits = true;
+	/** On battery at or below {@link #batteryLevel}: dim or turn off the modules. */
+	private BatterySaver batterySaver = BatterySaver.OFF;
+	public static final int DEFAULT_BATTERY_LEVEL = 20;
+	private int batteryLevel = DEFAULT_BATTERY_LEVEL;
 
 	public Settings(Path file)
 	{
@@ -97,6 +101,44 @@ public final class Settings
 			timerMinutes = DEFAULT_TIMER_MINUTES;
 		}
 		timerDigits = !"false".equalsIgnoreCase(p.getProperty("timer.digits", "true").trim());
+		batterySaver = BatterySaver.parse(p.getProperty("battery.saver"), BatterySaver.OFF);
+		try
+		{
+			batteryLevel = clampBatteryLevel(Integer.parseInt(p.getProperty("battery.level", "" + DEFAULT_BATTERY_LEVEL).trim()));
+		}
+		catch (NumberFormatException e)
+		{
+			batteryLevel = DEFAULT_BATTERY_LEVEL;
+		}
+	}
+
+	/** What the modules do on battery at or below {@link #batteryLevel()}. */
+	public synchronized BatterySaver batterySaver()
+	{
+		return batterySaver;
+	}
+
+	public synchronized void setBatterySaver(BatterySaver saver)
+	{
+		batterySaver = saver;
+		save();
+	}
+
+	/** Battery charge, in percent, at or below which the battery saver acts. */
+	public synchronized int batteryLevel()
+	{
+		return batteryLevel;
+	}
+
+	public synchronized void setBatteryLevel(int level)
+	{
+		batteryLevel = clampBatteryLevel(level);
+		save();
+	}
+
+	private static int clampBatteryLevel(int level)
+	{
+		return Math.max(5, Math.min(100, level));
 	}
 
 	/** The animation the timer plays when it reaches zero. */
@@ -279,6 +321,8 @@ public final class Settings
 		p.setProperty("timer.ending", timerEnding.name().toLowerCase());
 		p.setProperty("timer.minutes", Integer.toString(timerMinutes));
 		p.setProperty("timer.digits", Boolean.toString(timerDigits));
+		p.setProperty("battery.saver", batterySaver.name().toLowerCase());
+		p.setProperty("battery.level", Integer.toString(batteryLevel));
 		try
 		{
 			Files.createDirectories(file.getParent());

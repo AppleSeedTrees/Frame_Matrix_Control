@@ -238,6 +238,8 @@ final class MainWindow extends JFrame
 		addRow(p, c, contrastLabel, contrast);
 		updateSliderLabels();
 
+		addRow(p, c, new JLabel("Battery saver"), batteryControls());
+
 		// RuneLite readings come from the ESP32 XP Tracker plugin's local web server.
 		javax.swing.JSpinner port = new javax.swing.JSpinner(
 			new javax.swing.SpinnerNumberModel(settings.gamePort(), 1, 65535, 1));
@@ -263,6 +265,25 @@ final class MainWindow extends JFrame
 		c.fill = GridBagConstraints.HORIZONTAL;
 		p.add(field, c);
 		c.gridy++;
+	}
+
+	/** On battery at or below a charge: keep as is, dim to half, or turn the modules off. */
+	private JPanel batteryControls()
+	{
+		JPanel row = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
+		row.add(new JLabel("At or below"));
+		javax.swing.JSpinner level = new javax.swing.JSpinner(
+			new javax.swing.SpinnerNumberModel(settings.batteryLevel(), 5, 100, 5));
+		level.setToolTipText("Battery charge in percent");
+		level.addChangeListener(e -> settings.setBatteryLevel((Integer) level.getValue()));
+		row.add(level);
+		row.add(new JLabel("%"));
+		JComboBox<BatterySaver> saver = new JComboBox<>(BatterySaver.values());
+		saver.setSelectedItem(settings.batterySaver());
+		saver.setToolTipText("What the modules do once the battery is this low and the charger is unplugged. A running timer still shows.");
+		saver.addActionListener(e -> settings.setBatterySaver((BatterySaver) saver.getSelectedItem()));
+		row.add(saver);
+		return row;
 	}
 
 	/**

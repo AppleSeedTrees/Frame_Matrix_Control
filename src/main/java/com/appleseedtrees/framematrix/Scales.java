@@ -118,9 +118,70 @@ final class Scales
 			return trim(bps / 1e3) + " kbit/s";
 		}
 
-		private static String trim(double v)
+		static String trim(double v)
 		{
 			return v >= 10 || v == Math.floor(v) ? Long.toString(Math.round(v)) : String.format("%.1f", v);
+		}
+	}
+
+	/**
+	 * Disk activity, read plus write, scaled like {@link Network}: the full scale
+	 * is the smallest step that fits the busiest moment of the last minute.
+	 */
+	static final class Disk
+	{
+		/** Full-scale steps in bytes per second. */
+		static final long[] STEPS = {
+			1_000_000L, 5_000_000L, 10_000_000L, 50_000_000L, 100_000_000L, 500_000_000L,
+			1_000_000_000L, 5_000_000_000L, 10_000_000_000L,
+		};
+
+		private final Deque<double[]> history = new ArrayDeque<>();
+
+		Reading update(long nowMs, double bytesPerSecond)
+		{
+			bytesPerSecond = Math.max(0, bytesPerSecond);
+			history.addLast(new double[]{nowMs, bytesPerSecond});
+			while (!history.isEmpty() && nowMs - history.peekFirst()[0] > Network.WINDOW_MS)
+			{
+				history.removeFirst();
+			}
+			double peak = 0;
+			for (double[] h : history)
+			{
+				peak = Math.max(peak, h[1]);
+			}
+			long scale = STEPS[STEPS.length - 1];
+			for (long st : STEPS)
+			{
+				if (peak <= st)
+				{
+					scale = st;
+					break;
+				}
+			}
+			double fraction = bytesPerSecond / scale;
+			int percent = (int) Math.round(fraction * 100);
+			return new Reading(fraction, percent,
+				size(bytesPerSecond) + "/s of " + size(scale) + "/s (number shows % of scale)", true);
+		}
+
+		/** Bytes in GB, MB or kB, as file managers show them. */
+		static String size(double bytes)
+		{
+			if (bytes >= 1e12)
+			{
+				return Network.trim(bytes / 1e12) + " TB";
+			}
+			if (bytes >= 1e9)
+			{
+				return Network.trim(bytes / 1e9) + " GB";
+			}
+			if (bytes >= 1e6)
+			{
+				return Network.trim(bytes / 1e6) + " MB";
+			}
+			return Network.trim(bytes / 1e3) + " kB";
 		}
 	}
 }

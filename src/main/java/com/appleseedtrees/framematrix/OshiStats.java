@@ -121,6 +121,8 @@ public final class OshiStats implements SystemStats, AutoCloseable
 		return new Reading(fraction, p, what + " " + p + " %", true);
 	}
 
+	private static final java.nio.file.Path SYS_NET = java.nio.file.Paths.get("/sys/class/net");
+
 	/** Bits per second received plus sent on every real adapter since the last sample. */
 	private double networkBitsPerSecond(long now)
 	{
@@ -135,7 +137,7 @@ public final class OshiStats implements SystemStats, AutoCloseable
 		{
 			try
 			{
-				if (nif.queryNetworkInterface().isLoopback())
+				if (nif.queryNetworkInterface().isLoopback() || !LinuxStats.countAdapter(SYS_NET, nif.getName()))
 				{
 					continue;
 				}
