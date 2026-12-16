@@ -10,7 +10,8 @@ import java.util.Arrays;
  *   0  'L'
  *   1  'M'
  *   2  version (1)
- *   3  peak brightness, 1..255 (0 = app default)
+ *   3  peak brightness. Ignored in frames from apps: the compositor puts the
+ *      Brightness slider's peak here before the frame reaches the modules.
  *   4  flags: bit 0 = swap left and right
  *   5  306 bytes left image, column-major: index = x * 34 + y, x 0..8, y 0..33 (top first)
  * 311  306 bytes right image, same layout

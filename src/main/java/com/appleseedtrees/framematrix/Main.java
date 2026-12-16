@@ -120,9 +120,12 @@ public final class Main
 		DisplayManager displays = new DisplayManager(ModuleScanner::openAll, sideMap);
 		OshiStats stats = new OshiStats();
 		GpuStats gpus = new GpuStats();
+		LinuxStats linux = new LinuxStats();
 		GameStats game = new GameStats(settings::gamePort, System::currentTimeMillis);
-		SystemStats readings = m -> m.isGame() ? game.read(m) : m.isGpu() ? gpus.read(m) : stats.read(m);
+		SystemStats readings = m -> m.isGame() ? game.read(m) : m.isGpu() ? gpus.read(m)
+			: m.isLinux() ? linux.read(m) : stats.read(m);
 		Compositor compositor = new Compositor(displays, settings, readings, Clock.systemDefaultZone());
+		compositor.setBattery(linux::dischargingPercent);
 		MainWindow[] window = new MainWindow[1];
 		boolean gui = !GraphicsEnvironment.isHeadless();
 		Runnable show = () -> SwingUtilities.invokeLater(() ->
@@ -151,6 +154,7 @@ public final class Main
 		displays.start();
 		stats.start();
 		gpus.start();
+		linux.start();
 		game.start();
 		compositor.start();
 		server.start();
@@ -173,6 +177,7 @@ public final class Main
 		{
 			compositor.close();
 			stats.close();
+			linux.close();
 			gpus.close();
 			game.close();
 			server.close();
@@ -209,6 +214,7 @@ public final class Main
 	{
 		OshiStats stats = new OshiStats();
 		GpuStats gpus = new GpuStats();
+		LinuxStats linux = new LinuxStats();
 		List<GpuStats.Card> cards = gpus.cards();
 		if (cards.isEmpty())
 		{
@@ -220,6 +226,7 @@ public final class Main
 		}
 		stats.start();
 		gpus.start();
+		linux.start();
 		for (int i = 0; i < 5; i++)
 		{
 			Thread.sleep(1000);
@@ -230,12 +237,13 @@ public final class Main
 				{
 					continue;
 				}
-				Reading r = m.isGpu() ? gpus.read(m) : stats.read(m);
+				Reading r = m.isGpu() ? gpus.read(m) : m.isLinux() ? linux.read(m) : stats.read(m);
 				System.out.printf("%-14s %s%n", m.name().toLowerCase(), r.text);
 			}
 		}
 		stats.close();
 		gpus.close();
+		linux.close();
 	}
 
 	private static void list(SideMap sideMap) throws IOException

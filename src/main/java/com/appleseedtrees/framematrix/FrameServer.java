@@ -30,7 +30,10 @@ import java.util.concurrent.Executors;
  *
  * Requiring {@code application/octet-stream} on POSTs means a web page in a
  * browser cannot send frames without a CORS preflight, which this server never
- * approves.
+ * approves. Every request must also name this server in its Host header
+ * ({@code 127.0.0.1}, {@code localhost} or {@code [::1]}, with this port), so a
+ * web page that points its own domain name at 127.0.0.1 (DNS rebinding) is
+ * turned away with 403.
  */
 public final class FrameServer implements AutoCloseable
 {
@@ -63,13 +66,13 @@ public final class FrameServer implements AutoCloseable
 		this.onShow = onShow;
 		this.timer = timer;
 		server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 8);
-		server.createContext("/frame", this::frame);
-		server.createContext("/clear", this::clear);
-		server.createContext("/status", this::status);
-		server.createContext("/app/show", this::show);
-		server.createContext("/timer", this::timerStart);
-		server.createContext("/timer/pause", this::timerPause);
-		server.createContext("/timer/cancel", this::timerCancel);
+		guard(server.createContext("/frame", this::frame));
+		guard(server.createContext("/clear", this::clear));
+		guard(server.createContext("/status", this::status));
+		guard(server.createContext("/app/show", this::show));
+		guard(server.createContext("/timer", this::timerStart));
+		guard(server.createContext("/timer/pause", this::timerPause));
+		guard(server.createContext("/timer/cancel", this::timerCancel));
 		server.setExecutor(Executors.newSingleThreadExecutor(r ->
 		{
 			Thread t = new Thread(r, "led-matrix-http");
@@ -81,6 +84,53 @@ public final class FrameServer implements AutoCloseable
 	public void start()
 	{
 		server.start();
+	}
+
+	/** Turn away any request whose Host header names something other than this server. */
+	private void guard(com.sun.net.httpserver.HttpContext context)
+	{
+		context.getFilters().add(new com.sun.net.httpserver.Filter()
+		{
+			@Override
+			public void doFilter(HttpExchange ex, Chain chain) throws IOException
+			{
+				if (!hostAllowed(ex.getRequestHeaders().getFirst("Host"), port()))
+				{
+					readBody(ex, 0);
+					reply(ex, 403, "Unknown Host");
+					return;
+				}
+				chain.doFilter(ex);
+			}
+
+			@Override
+			public String description()
+			{
+				return "Host header check";
+			}
+		});
+	}
+
+	/**
+	 * True for a Host header that names this server: 127.0.0.1, localhost or
+	 * [::1], with this port or none. A request with no Host header at all comes
+	 * from a local program, not a browser, and is let through.
+	 */
+	static boolean hostAllowed(String host, int port)
+	{
+		if (host == null)
+		{
+			return true;
+		}
+		String h = host.trim().toLowerCase(java.util.Locale.ROOT);
+		for (String name : new String[]{"127.0.0.1", "localhost", "[::1]"})
+		{
+			if (h.equals(name) || h.equals(name + ":" + port))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	public int port()
