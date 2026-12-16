@@ -214,7 +214,8 @@ public class LockAutoGameTest
 			() -> 1_000_000, () -> new long[] {1, 0});
 		s.poll();
 		assertEquals(-1, s.lux(), 1e-9);
-		Path dev = sys.resolve("bus/iio/devices/iio:device0");
+		// Linux calls it iio:device0, but Windows can't make a folder with a colon.
+		Path dev = sys.resolve("bus/iio/devices/device0");
 		Files.createDirectories(dev);
 		Files.writeString(dev.resolve("in_illuminance_raw"), "200\n");
 		Files.writeString(dev.resolve("in_illuminance_scale"), "0.5\n");

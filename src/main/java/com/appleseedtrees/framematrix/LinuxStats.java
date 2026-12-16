@@ -469,7 +469,9 @@ public final class LinuxStats implements SystemStats, AutoCloseable
 			return -1;
 		}
 		List<Path> found = new ArrayList<>();
-		try (DirectoryStream<Path> dirs = Files.newDirectoryStream(devices, "iio:device*"))
+		// Linux names them iio:device0 and so on; any entry without an
+		// illuminance file (such as a trigger) is skipped below.
+		try (DirectoryStream<Path> dirs = Files.newDirectoryStream(devices))
 		{
 			dirs.forEach(found::add);
 		}
