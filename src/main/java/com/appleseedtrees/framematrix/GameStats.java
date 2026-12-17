@@ -31,6 +31,11 @@ public final class GameStats implements AutoCloseable
 	static final long POLL_MS = 600;
 	/** Readings older than this are shown as "--", so a closed RuneLite doesn't freeze the bars. */
 	static final long STALE_MS = 3000;
+	/**
+	 * The plugin answers "{}" until it sees a log-in. It only notices one as it happens, so if it was
+	 * turned on while already in the game it stays empty until the player logs out and back in.
+	 */
+	static final String NO_GAME_DATA = "No game data: log out and back in to RuneLite";
 
 	private final IntSupplier port;
 	private final LongSupplier clock;
@@ -116,7 +121,7 @@ public final class GameStats implements AutoCloseable
 			updatedAt = now;
 			status = next.get(Metric.HITPOINTS).available || next.get(Metric.XP).available
 				? "RuneLite: connected on port " + p
-				: "RuneLite: plugin found on port " + p + ", not logged in";
+				: "RuneLite: plugin found on port " + p + ", but it has no game data yet. Log out and back in to wake it.";
 		}
 		catch (Exception e)
 		{
@@ -150,7 +155,7 @@ public final class GameStats implements AutoCloseable
 			{
 				if (m.isGame())
 				{
-					out.put(m, Reading.unavailable("Not logged in"));
+					out.put(m, Reading.unavailable(NO_GAME_DATA));
 				}
 			}
 			return out;
