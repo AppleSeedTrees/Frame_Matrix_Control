@@ -5,7 +5,11 @@ public enum TimerEnding
 {
 	RIPPLES("Ripples"),
 	TIDE("Tide"),
-	SWELL("Swell");
+	SWELL("Swell"),
+	CLOUDS("Clouds"),
+	STARFIELD("Starfield UFO"),
+	HELIX("Helix"),
+	FIZZ("Soda fizz");
 
 	private final String label;
 

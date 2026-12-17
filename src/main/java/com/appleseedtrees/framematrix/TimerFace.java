@@ -86,6 +86,11 @@ final class TimerFace
 		double t = ms / 1000.0;
 		switch (ending)
 		{
+			case CLOUDS:
+			case STARFIELD:
+			case HELIX:
+			case FIZZ:
+				return TimerBars.ending(ending, t, side);
 			case TIDE:
 				return tide(t, side);
 			case SWELL:

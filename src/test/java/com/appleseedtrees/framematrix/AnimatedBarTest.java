@@ -112,7 +112,7 @@ public class AnimatedBarTest
 				{
 					for (int x = 0; x < Frame.WIDTH; x++)
 					{
-						assertTrue(style.name() + " " + x + "," + y, at(img, x, y) >= AnimatedBar.FLOOR);
+						assertTrue(style.name() + " " + x + "," + y, at(img, x, y) >= AnimatedBar.floor(style.animation()));
 					}
 				}
 			}
@@ -165,5 +165,26 @@ public class AnimatedBarTest
 			}
 			assertTrue(style.name(), lit);
 		}
+	}
+
+	@Test
+	public void helixPlaysOnADarkBackgroundLikeTheAnimation()
+	{
+		assertEquals(0, AnimatedBar.floor(Animation.HELIX));
+		byte[] img = AnimatedBar.render(Animation.HELIX, 1.0, 3.0, Side.LEFT, Frame.HEIGHT);
+		byte[] art = Animation.HELIX.render(3.0, Side.LEFT);
+		int dark = 0;
+		for (int y = AnimatedBar.HEADROOM + 1; y < Frame.HEIGHT; y++)
+		{
+			for (int x = 0; x < Frame.WIDTH; x++)
+			{
+				assertEquals(at(art, x, y), at(img, x, y));
+				if (at(img, x, y) == 0)
+				{
+					dark++;
+				}
+			}
+		}
+		assertTrue(dark > 0);
 	}
 }

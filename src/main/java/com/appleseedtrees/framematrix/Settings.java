@@ -38,6 +38,7 @@ public final class Settings
 	private int gamePort = DEFAULT_GAME_PORT;
 	/** The countdown timer: how it ends, the last length used, and whether the right module shows the time. */
 	private TimerEnding timerEnding = TimerEnding.RIPPLES;
+	private TimerStyle timerStyle = TimerStyle.WATER;
 	public static final int DEFAULT_TIMER_MINUTES = 25;
 	private int timerMinutes = DEFAULT_TIMER_MINUTES;
 	private boolean timerDigits = true;
@@ -119,6 +120,7 @@ public final class Settings
 			gamePort = DEFAULT_GAME_PORT;
 		}
 		timerEnding = TimerEnding.parse(p.getProperty("timer.ending"), TimerEnding.RIPPLES);
+		timerStyle = TimerStyle.parse(p.getProperty("timer.style"), TimerStyle.WATER);
 		try
 		{
 			timerMinutes = clampMinutes(Integer.parseInt(p.getProperty("timer.minutes", "" + DEFAULT_TIMER_MINUTES).trim()));
@@ -337,6 +339,18 @@ public final class Settings
 		save();
 	}
 
+	/** What the timer drains while it runs. */
+	public synchronized TimerStyle timerStyle()
+	{
+		return timerStyle;
+	}
+
+	public synchronized void setTimerStyle(TimerStyle style)
+	{
+		timerStyle = style;
+		save();
+	}
+
 	/** The timer length last used in the window, in minutes. */
 	public synchronized int timerMinutes()
 	{
@@ -530,6 +544,7 @@ public final class Settings
 		p.setProperty("contrast", Integer.toString(contrast));
 		p.setProperty("runelite.port", Integer.toString(gamePort));
 		p.setProperty("timer.ending", timerEnding.name().toLowerCase());
+		p.setProperty("timer.style", timerStyle.name().toLowerCase());
 		p.setProperty("timer.minutes", Integer.toString(timerMinutes));
 		p.setProperty("timer.digits", Boolean.toString(timerDigits));
 		p.setProperty("battery.saver", batterySaver.name().toLowerCase());
