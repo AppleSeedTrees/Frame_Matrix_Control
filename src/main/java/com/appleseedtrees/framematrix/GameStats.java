@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import java.util.function.IntSupplier;
 import java.util.function.LongSupplier;
 
@@ -29,6 +30,8 @@ public final class GameStats implements AutoCloseable
 {
 	/** One game tick. */
 	static final long POLL_MS = 600;
+	/** While the plugin isn't answering, look for it this often instead of every game tick. */
+	static final long SEARCH_MS = 5000;
 	/** Readings older than this are shown as "--", so a closed RuneLite doesn't freeze the bars. */
 	static final long STALE_MS = 3000;
 	/**
@@ -50,11 +53,20 @@ public final class GameStats implements AutoCloseable
 	private volatile String status = "Looking for the ESP32 XP Tracker plugin";
 	private final GameAlerts.XpTracker drops = new GameAlerts.XpTracker();
 	private volatile GameAlerts.XpDrop lastDrop;
+	/** Whether anything shows RuneLite readings, drops or warnings; when nothing does, RuneLite isn't asked. */
+	private volatile BooleanSupplier wanted = () -> true;
+	private long lastTryAt = Long.MIN_VALUE / 2;
 
 	public GameStats(IntSupplier port, LongSupplier clock)
 	{
 		this.port = port;
 		this.clock = clock;
+	}
+
+	/** Ask RuneLite only while this says something uses its readings. */
+	public void setWanted(BooleanSupplier wanted)
+	{
+		this.wanted = wanted;
 	}
 
 	public void start()
@@ -86,13 +98,42 @@ public final class GameStats implements AutoCloseable
 	/** One line for the window, such as "Connected to RuneLite on port 8080". */
 	public String status()
 	{
+		if (!wanted.getAsBoolean())
+		{
+			return "RuneLite: not checked while nothing shows OSRS readings, XP drops or warnings";
+		}
 		return clock.getAsLong() - updatedAt > STALE_MS
 			? "RuneLite: ESP32 XP Tracker plugin not found on port " + port.getAsInt()
 			: status;
 	}
 
+	/**
+	 * Whether this game tick should ask the plugin: only when something uses the
+	 * readings, and while it isn't answering, only every {@link #SEARCH_MS}.
+	 * Package-private for tests.
+	 */
+	boolean shouldPoll()
+	{
+		if (!wanted.getAsBoolean())
+		{
+			return false;
+		}
+		long now = clock.getAsLong();
+		boolean connected = now - updatedAt <= STALE_MS;
+		if (!connected && now - lastTryAt < SEARCH_MS)
+		{
+			return false;
+		}
+		lastTryAt = now;
+		return true;
+	}
+
 	private void poll()
 	{
+		if (!shouldPoll())
+		{
+			return;
+		}
 		int p = port.getAsInt();
 		try
 		{

@@ -515,6 +515,27 @@ public final class Compositor implements FrameSink, AutoCloseable
 		return side == Side.LEFT ? leftGame : rightGame;
 	}
 
+	/**
+	 * True when anything uses RuneLite's readings: a side shows one (also in the
+	 * compact view), or XP drops or the low Hitpoints or Prayer warning are on.
+	 */
+	public boolean usesGame()
+	{
+		if (settings.xpDrops() || settings.warnPercent() > 0)
+		{
+			return true;
+		}
+		for (Side side : Side.values())
+		{
+			if (showsGame(side) || (settings.source(side) == Source.COMPACT
+				&& (settings.compact(side, 0).isGame() || settings.compact(side, 1).isGame())))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private boolean showsGame(Side side)
 	{
 		Source s = settings.source(side);

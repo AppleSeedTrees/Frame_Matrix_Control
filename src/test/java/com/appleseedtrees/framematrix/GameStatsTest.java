@@ -124,4 +124,22 @@ public class GameStatsTest
 		assertTrue(GameStats.skillXp(SAMPLE.replace("\"logged_in\":true", "\"logged_in\":false")).isEmpty());
 		assertTrue(GameStats.skillXp("not json").isEmpty());
 	}
+
+	@Test
+	public void runeliteIsAskedOnlyWhenWantedAndLessOftenWhileMissing()
+	{
+		AtomicLong now = new AtomicLong(1_000_000);
+		boolean[] wanted = {false};
+		GameStats game = new GameStats(() -> 8080, now::get);
+		game.setWanted(() -> wanted[0]);
+		assertFalse(game.shouldPoll());
+		assertTrue(game.status().contains("not checked"));
+		wanted[0] = true;
+		assertTrue(game.shouldPoll());
+		// Not found: the next tries wait SEARCH_MS rather than one game tick.
+		now.addAndGet(GameStats.POLL_MS);
+		assertFalse(game.shouldPoll());
+		now.addAndGet(GameStats.SEARCH_MS);
+		assertTrue(game.shouldPoll());
+	}
 }

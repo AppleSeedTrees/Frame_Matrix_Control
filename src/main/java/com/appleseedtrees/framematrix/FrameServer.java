@@ -82,6 +82,24 @@ public final class FrameServer implements AutoCloseable
 		}));
 	}
 
+	/** A --port value as a port number, or -1 if it is missing or not 1 to 65535. */
+	static int parsePort(String text)
+	{
+		if (text == null)
+		{
+			return -1;
+		}
+		try
+		{
+			int p = Integer.parseInt(text.trim());
+			return p >= 1 && p <= 65535 ? p : -1;
+		}
+		catch (NumberFormatException e)
+		{
+			return -1;
+		}
+	}
+
 	static String version()
 	{
 		String v = FrameServer.class.getPackage().getImplementationVersion();

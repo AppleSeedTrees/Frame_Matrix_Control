@@ -34,7 +34,7 @@ import java.util.logging.Logger;
  *   autosuspend delay, so that the reads themselves can never hold it awake.</li>
  * </ol>
  *
- * <p>On other systems (Windows, or no amdgpu cards) both readings are unavailable.
+ * <p>With no amdgpu cards both readings are unavailable. Windows uses {@link WindowsGpu} instead.
  */
 public final class GpuStats implements SystemStats, AutoCloseable
 {
