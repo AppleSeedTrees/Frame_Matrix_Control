@@ -461,7 +461,7 @@ public final class Compositor implements FrameSink, AutoCloseable
 		GameAlerts.XpDrop drop = settings.xpDrops() ? xpDrops.get() : null;
 		if (drop != null && now - drop.at >= 0 && now - drop.at < GameAlerts.DROP_MS && dropSide(side))
 		{
-			img = GameAlerts.xpDrop(img, drop.amount, now - drop.at);
+			img = GameAlerts.xpDrop(img, drop.amount, drop.skill, now - drop.at);
 		}
 		int warn = settings.warnPercent();
 		if (warn > 0)
@@ -556,7 +556,9 @@ public final class Compositor implements FrameSink, AutoCloseable
 			case DASHBOARD:
 			default:
 				int digits = r.available ? r.digits : -1;
-				img = icon ? DashMeter.renderShort(fill, digits, seconds, rows) : DashMeter.render(fill, digits, seconds);
+				// Only readings where near full means trouble blink; full Hitpoints or battery is good news.
+				boolean warn = metric.blinksWhenHigh();
+				img = icon ? DashMeter.renderShort(fill, digits, seconds, rows, warn) : DashMeter.render(fill, digits, seconds, warn);
 				break;
 		}
 		if (peakLine && r.available && style != Style.WATERFALL)
