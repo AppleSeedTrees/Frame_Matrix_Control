@@ -42,7 +42,10 @@ public class GameStatsTest
 	@Test
 	public void loggedOutIgnoredAndBrokenRepliesShowDashes()
 	{
-		assertFalse(GameStats.parse("{}").get(Metric.HITPOINTS).available);
+		Reading empty = GameStats.parse("{}").get(Metric.HITPOINTS);
+		assertFalse(empty.available);
+		// The plugin sends "{}" until it sees a log-in, so say how to wake it.
+		assertTrue(empty.text.contains("log out and back in"));
 		assertFalse(GameStats.parse("not json").get(Metric.XP).available);
 		String noXpYet = SAMPLE.replace("\"active_skill\":\"Woodcutting\"", "\"active_skill\":null");
 		assertFalse(GameStats.parse(noXpYet).get(Metric.XP).available);
