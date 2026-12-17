@@ -1,0 +1,13 @@
+# systemd user service for a packaged install: starts Frame Matrix Control in
+# the background when you log in. Turn it on with:
+#   systemctl --user enable --now frame-matrix-control
+[Unit]
+Description=Frame Matrix Control for the Framework 16 LED Matrix modules
+
+[Service]
+ExecStart=/usr/bin/frame-matrix-control --background
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

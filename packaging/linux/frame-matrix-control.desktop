@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Frame Matrix Control
+Comment=PC readings, OSRS, a timer and animations on the Framework 16 LED Matrix modules
+Exec=frame-matrix-control
+Icon=frame-matrix-control
+Terminal=false
+Categories=Utility;System;
+Keywords=Framework;LED;Matrix;
