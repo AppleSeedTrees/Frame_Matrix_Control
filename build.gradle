@@ -8,7 +8,8 @@ repositories {
 }
 
 group = 'com.appleseedtrees.framematrix'
-version = '0.8.0'
+// The version lives in gradle.properties; a release build passes -PappVersion=X.Y.Z from its tag.
+version = appVersion
 
 dependencies {
 	implementation 'com.fazecast:jSerialComm:2.11.4'

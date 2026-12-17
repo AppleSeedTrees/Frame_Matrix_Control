@@ -38,7 +38,8 @@ import java.util.concurrent.Executors;
 public final class FrameServer implements AutoCloseable
 {
 	public static final int DEFAULT_PORT = 18765;
-	static final String VERSION = "0.8.0";
+	/** The app's version, from the jar's manifest; "dev" when run from a build folder. */
+	static final String VERSION = version();
 
 	private final HttpServer server;
 	private final DisplayManager displays;
@@ -79,6 +80,12 @@ public final class FrameServer implements AutoCloseable
 			t.setDaemon(true);
 			return t;
 		}));
+	}
+
+	static String version()
+	{
+		String v = FrameServer.class.getPackage().getImplementationVersion();
+		return v == null || v.isBlank() ? "dev" : v;
 	}
 
 	public void start()
