@@ -104,6 +104,8 @@ public final class Compositor implements FrameSink, AutoCloseable
 	private long lastPlayTick = Long.MIN_VALUE;
 	/** The brightest a lock-screen animation gets, so a dark room stays dark. */
 	static final int LOCK_MAX = 150;
+	/** The animations the user drew, so a side or the lock screen can play them. */
+	private volatile AnimationLibrary library = new AnimationLibrary(null);
 
 	public Compositor(DisplayManager displays, Settings settings, SystemStats stats, Clock clock)
 	{
@@ -118,6 +120,12 @@ public final class Compositor implements FrameSink, AutoCloseable
 	public void setBattery(java.util.function.IntSupplier battery)
 	{
 		this.battery = battery;
+	}
+
+	/** Where drawn animations come from. */
+	public void setLibrary(AnimationLibrary library)
+	{
+		this.library = library;
 	}
 
 	/** Where the lock setting learns whether the screen is locked. */
@@ -263,7 +271,12 @@ public final class Compositor implements FrameSink, AutoCloseable
 			}
 			else if (lock.animates())
 			{
-				Animation animation = settings.lockAnimation();
+				Playable animation = library.resolve(settings.lockAnimationKey());
+				// A drawn animation that was deleted falls back to Breathing, so a locked screen never goes blank by surprise.
+				if (animation == null)
+				{
+					animation = Animation.BREATHING;
+				}
 				left = dim(animation.render(playSeconds, Side.LEFT), LOCK_MAX);
 				right = dim(animation.render(playSeconds, Side.RIGHT), LOCK_MAX);
 			}
@@ -356,7 +369,8 @@ public final class Compositor implements FrameSink, AutoCloseable
 				return GpuSplit.render(settings.style(side), gpuCard(Metric.GPU_DISCRETE),
 					gpuCard(Metric.GPU_INTEGRATED), animationSeconds());
 			case ANIMATION:
-				return settings.animation(side).render(playSeconds, side);
+				Playable animation = library.resolve(settings.animationKey(side));
+				return animation == null ? null : animation.render(playSeconds, side);
 			case CLOCK:
 				return ClockFace.render(LocalTime.now(clock));
 			case OFF:

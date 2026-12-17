@@ -125,6 +125,8 @@ public final class Main
 		SystemStats readings = m -> m.isGame() ? game.read(m) : m.isGpu() ? gpus.read(m)
 			: m.isLinux() ? linux.read(m) : stats.read(m);
 		Compositor compositor = new Compositor(displays, settings, readings, Clock.systemDefaultZone());
+		AnimationLibrary library = new AnimationLibrary(AnimationLibrary.defaultDir());
+		compositor.setLibrary(library);
 		compositor.setBattery(linux::dischargingPercent);
 		compositor.setCores(linux::coreLoads);
 		LockWatcher lock = new LockWatcher();
@@ -170,7 +172,7 @@ public final class Main
 			{
 				FlatDarkLaf.setup();
 				window[0] = new MainWindow(compositor, displays, settings, game::status,
-					() -> lightStatus(linux.lux(), lock), () -> System.exit(0));
+					() -> lightStatus(linux.lux(), lock), library, () -> System.exit(0));
 				if (!background)
 				{
 					window[0].showWindow();

@@ -22,7 +22,7 @@ import javax.swing.WindowConstants;
 
 /**
  * The app's window: a live preview of both modules, what each side shows, and
- * two tabs under them: Display (brightness, contrast, RuneLite) and Timer. Closing it hides it; the displays keep
+ * tabs under them: Display, System monitoring, OSRS, Animations and Timer. Closing it hides it; the displays keep
  * running until Quit.
  */
 final class MainWindow extends JFrame
@@ -49,6 +49,36 @@ final class MainWindow extends JFrame
 	private final JLabel timerStatus = new JLabel(" ");
 	private final JButton timerPause = new JButton("Pause");
 	private final JButton timerCancel = new JButton("Cancel");
+	private final AnimationLibrary library;
+
+	/** A drawn animation in a menu, set apart from the built-in ones. */
+	static final class Drawn
+	{
+		final CustomAnimation animation;
+
+		Drawn(CustomAnimation animation)
+		{
+			this.animation = animation;
+		}
+
+		@Override
+		public boolean equals(Object o)
+		{
+			return o instanceof Drawn && ((Drawn) o).animation.name().equalsIgnoreCase(animation.name());
+		}
+
+		@Override
+		public int hashCode()
+		{
+			return animation.name().toLowerCase().hashCode();
+		}
+
+		@Override
+		public String toString()
+		{
+			return "Mine: " + animation.name();
+		}
+	}
 
 	MainWindow(Compositor compositor, DisplayManager displays, Settings settings,
 		java.util.function.Supplier<String> gameStatus, Runnable quit)
@@ -60,7 +90,15 @@ final class MainWindow extends JFrame
 		java.util.function.Supplier<String> gameStatus, java.util.function.Supplier<String> lightStatus,
 		Runnable quit)
 	{
+		this(compositor, displays, settings, gameStatus, lightStatus, new AnimationLibrary(null), quit);
+	}
+
+	MainWindow(Compositor compositor, DisplayManager displays, Settings settings,
+		java.util.function.Supplier<String> gameStatus, java.util.function.Supplier<String> lightStatus,
+		AnimationLibrary library, Runnable quit)
+	{
 		super("Frame Matrix Control");
+		this.library = library;
 		this.gameStatus = gameStatus;
 		this.lightStatus = lightStatus;
 		this.compositor = compositor;
@@ -128,11 +166,12 @@ final class MainWindow extends JFrame
 			Source.Category chosen = (Source.Category) category.getSelectedItem();
 			if (chosen == Source.Category.ANIMATIONS)
 			{
-				for (Animation a : Animation.values())
+				for (Object a : animationItems())
 				{
 					picker.addItem(a);
 				}
-				picker.setSelectedItem(settings.animation(side));
+				Object current = itemForKey(settings.animationKey(side));
+				picker.setSelectedItem(current != null ? current : picker.getItemAt(0));
 			}
 			else
 			{
@@ -212,9 +251,9 @@ final class MainWindow extends JFrame
 			{
 				return;
 			}
-			if (item instanceof Animation)
+			if (item instanceof Animation || item instanceof Drawn)
 			{
-				settings.setAnimation(side, (Animation) item);
+				settings.setAnimationKey(side, keyForItem(item));
 				settings.setSource(side, Source.ANIMATION);
 			}
 			else
@@ -230,6 +269,19 @@ final class MainWindow extends JFrame
 			fillPicker.run();
 			apply.run();
 		});
+		// A drawn animation saved or deleted shows up in the menu straight away.
+		library.addListener(() -> javax.swing.SwingUtilities.invokeLater(() ->
+		{
+			if (category.getSelectedItem() == Source.Category.ANIMATIONS)
+			{
+				fillPicker.run();
+				// If this side's drawn animation was deleted, switch to what the menu now shows.
+				if (library.resolve(settings.animationKey(side)) == null)
+				{
+					apply.run();
+				}
+			}
+		}));
 		showOptions.run();
 
 		JLabel reading = new JLabel(" ");
@@ -406,12 +458,32 @@ final class MainWindow extends JFrame
 		JComboBox<LockAction> lock = new JComboBox<>(LockAction.values());
 		lock.setSelectedItem(settings.lockAction());
 		lock.setToolTipText("What the modules do while the screen is locked: stay as they are, turn off, or play an animation, dimmed so a dark room stays dark");
-		JComboBox<Animation> lockAnimation = new JComboBox<>(Animation.values());
+		JComboBox<Object> lockAnimation = new JComboBox<>();
 		lockAnimation.setMaximumRowCount(Animation.values().length);
-		lockAnimation.setSelectedItem(settings.lockAnimation());
 		lockAnimation.setToolTipText("The animation the lock screen plays");
+		boolean[] filling = {false};
+		Runnable fillLock = () ->
+		{
+			filling[0] = true;
+			lockAnimation.removeAllItems();
+			for (Object a : animationItems())
+			{
+				lockAnimation.addItem(a);
+			}
+			Object current = itemForKey(settings.lockAnimationKey());
+			lockAnimation.setSelectedItem(current != null ? current : Animation.BREATHING);
+			filling[0] = false;
+		};
+		fillLock.run();
 		lockAnimation.setEnabled(settings.lockAction().animates());
-		lockAnimation.addActionListener(e -> settings.setLockAnimation((Animation) lockAnimation.getSelectedItem()));
+		lockAnimation.addActionListener(e ->
+		{
+			if (!filling[0] && lockAnimation.getSelectedItem() != null)
+			{
+				settings.setLockAnimationKey(keyForItem(lockAnimation.getSelectedItem()));
+			}
+		});
+		library.addListener(() -> javax.swing.SwingUtilities.invokeLater(fillLock));
 		lock.addActionListener(e ->
 		{
 			settings.setLockAction((LockAction) lock.getSelectedItem());
@@ -435,6 +507,66 @@ final class MainWindow extends JFrame
 		speedLabel.setPreferredSize(new java.awt.Dimension(110, speedLabel.getPreferredSize().height));
 		addRow(p, c, speedLabel, speed);
 
+		// The animation maker: draw your own, then pick it like any other.
+		JComboBox<Drawn> mine = new JComboBox<>();
+		mine.setToolTipText("Animations you drew");
+		JButton edit = new JButton("Edit");
+		JButton delete = new JButton("Delete");
+		Runnable fillMine = () ->
+		{
+			Object was = mine.getSelectedItem();
+			mine.removeAllItems();
+			for (CustomAnimation a : library.list())
+			{
+				mine.addItem(new Drawn(a));
+			}
+			if (was != null)
+			{
+				mine.setSelectedItem(was);
+			}
+			boolean any = mine.getItemCount() > 0;
+			mine.setEnabled(any);
+			edit.setEnabled(any);
+			delete.setEnabled(any);
+		};
+		fillMine.run();
+		library.addListener(() -> javax.swing.SwingUtilities.invokeLater(fillMine));
+		JButton make = new JButton("New animation\u2026");
+		make.setToolTipText("Draw your own animation, frame by frame");
+		make.addActionListener(e -> new AnimationEditor(this, library, null).setVisible(true));
+		edit.addActionListener(e ->
+		{
+			Drawn d = (Drawn) mine.getSelectedItem();
+			if (d != null)
+			{
+				new AnimationEditor(this, library, library.get(d.animation.name())).setVisible(true);
+			}
+		});
+		delete.addActionListener(e ->
+		{
+			Drawn d = (Drawn) mine.getSelectedItem();
+			if (d == null || javax.swing.JOptionPane.showConfirmDialog(this,
+				"Delete \u201C" + d.animation.name() + "\u201D? This can't be undone.", "Delete animation",
+				javax.swing.JOptionPane.OK_CANCEL_OPTION) != javax.swing.JOptionPane.OK_OPTION)
+			{
+				return;
+			}
+			try
+			{
+				library.delete(d.animation.name());
+			}
+			catch (java.io.IOException ex)
+			{
+				javax.swing.JOptionPane.showMessageDialog(this, "Couldn't delete it: " + ex.getMessage());
+			}
+		});
+		JPanel mineRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
+		mineRow.add(make);
+		mineRow.add(mine);
+		mineRow.add(edit);
+		mineRow.add(delete);
+		addRow(p, c, new JLabel("Your animations"), mineRow);
+
 		JLabel hint = new JLabel("To show an animation on a module, pick Animations above that module.");
 		hint.setFont(hint.getFont().deriveFont(hint.getFont().getSize2D() - 1f));
 		hint.setEnabled(false);
@@ -443,6 +575,29 @@ final class MainWindow extends JFrame
 		p.add(hint, c);
 		c.gridwidth = 1;
 		return p;
+	}
+
+	/** The built-in animations, then the ones the user drew. */
+	private java.util.List<Object> animationItems()
+	{
+		java.util.List<Object> items = new java.util.ArrayList<>(java.util.Arrays.asList(Animation.values()));
+		for (CustomAnimation a : library.list())
+		{
+			items.add(new Drawn(a));
+		}
+		return items;
+	}
+
+	/** The menu item for a saved animation key, or null if it names a drawn one that was deleted. */
+	private Object itemForKey(String key)
+	{
+		Playable p = library.resolve(key);
+		return p instanceof CustomAnimation ? new Drawn((CustomAnimation) p) : p;
+	}
+
+	private static String keyForItem(Object item)
+	{
+		return item instanceof Drawn ? AnimationLibrary.keyFor(((Drawn) item).animation) : Settings.key((Animation) item);
 	}
 
 	private static void addRow(JPanel p, GridBagConstraints c, java.awt.Component label, java.awt.Component field)
