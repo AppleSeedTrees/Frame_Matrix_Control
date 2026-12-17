@@ -1,8 +1,8 @@
 package com.appleseedtrees.framematrix;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -137,11 +137,9 @@ public final class SideMap
 		{
 			return;
 		}
-		Files.createDirectories(file.getParent());
-		try (OutputStream out = Files.newOutputStream(file))
-		{
-			props.store(out, "Frame Matrix Control: USB serial number of each side");
-		}
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		props.store(out, "Frame Matrix Control: USB serial number of each side");
+		AtomicFiles.write(file, out.toByteArray());
 	}
 
 	public Path file()

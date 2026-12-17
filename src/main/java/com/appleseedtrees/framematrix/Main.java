@@ -37,7 +37,12 @@ public final class Main
 			switch (args[i])
 			{
 				case "--port":
-					port = Integer.parseInt(args[++i]);
+					port = FrameServer.parsePort(i + 1 < args.length ? args[++i] : null);
+					if (port < 0)
+					{
+						System.err.println("--port needs a number from 1 to 65535, such as --port " + FrameServer.DEFAULT_PORT);
+						System.exit(2);
+					}
 					break;
 				case "--background":
 					background = true;
@@ -117,12 +122,15 @@ public final class Main
 	private static void run(int port, SideMap sideMap, boolean background) throws IOException, InterruptedException
 	{
 		Settings settings = new Settings(Settings.defaultFile());
-		DisplayManager displays = new DisplayManager(ModuleScanner::openAll, sideMap);
+		DisplayManager displays = new DisplayManager(sideMap, ModuleScanner::openAll);
 		OshiStats stats = new OshiStats();
+		boolean windows = isWindows();
 		GpuStats gpus = new GpuStats();
+		WindowsGpu windowsGpu = new WindowsGpu();
+		SystemStats gpuReadings = windows ? windowsGpu : gpus;
 		LinuxStats linux = new LinuxStats();
 		GameStats game = new GameStats(settings::gamePort, System::currentTimeMillis);
-		SystemStats readings = m -> m.isGame() ? game.read(m) : m.isGpu() ? gpus.read(m)
+		SystemStats readings = m -> m.isGame() ? game.read(m) : m.isGpu() ? gpuReadings.read(m)
 			: m.isLinux() ? linux.read(m) : stats.read(m);
 		Compositor compositor = new Compositor(displays, settings, readings, Clock.systemDefaultZone());
 		AnimationLibrary library = new AnimationLibrary(AnimationLibrary.defaultDir());
@@ -131,11 +139,11 @@ public final class Main
 		compositor.setCores(linux::coreLoads);
 		LockWatcher lock = new LockWatcher();
 		compositor.setLocked(lock::locked);
-		boolean windows = System.getProperty("os.name", "").toLowerCase().contains("win");
 		WindowsLight windowsLight = new WindowsLight();
 		java.util.function.DoubleSupplier lux = windows ? windowsLight::lux : linux::lux;
 		compositor.setLux(lux);
 		compositor.setXpDrops(game::lastDrop);
+		game.setWanted(compositor::usesGame);
 		MainWindow[] window = new MainWindow[1];
 		boolean gui = !GraphicsEnvironment.isHeadless();
 		Runnable show = () -> SwingUtilities.invokeLater(() ->
@@ -163,12 +171,16 @@ public final class Main
 		}
 		displays.start();
 		stats.start();
-		gpus.start();
 		linux.start();
 		lock.start();
 		if (windows)
 		{
 			windowsLight.start();
+			windowsGpu.start();
+		}
+		else
+		{
+			gpus.start();
 		}
 		game.start();
 		compositor.start();
@@ -196,6 +208,7 @@ public final class Main
 			linux.close();
 			lock.close();
 			windowsLight.close();
+			windowsGpu.close();
 			gpus.close();
 			game.close();
 			server.close();
@@ -239,19 +252,29 @@ public final class Main
 	private static void sensors() throws InterruptedException
 	{
 		OshiStats stats = new OshiStats();
+		boolean windows = isWindows();
 		GpuStats gpus = new GpuStats();
+		WindowsGpu windowsGpu = new WindowsGpu();
+		SystemStats gpuReadings = windows ? windowsGpu : gpus;
 		LinuxStats linux = new LinuxStats();
-		List<GpuStats.Card> cards = gpus.cards();
-		if (cards.isEmpty())
+		if (windows)
 		{
-			System.out.println("GPUs: no AMD graphics cards found in /sys/class/drm");
+			windowsGpu.start();
 		}
-		for (GpuStats.Card card : cards)
+		else
 		{
-			System.out.println("GPU: " + card);
+			List<GpuStats.Card> cards = gpus.cards();
+			if (cards.isEmpty())
+			{
+				System.out.println("GPUs: no AMD graphics cards found in /sys/class/drm");
+			}
+			for (GpuStats.Card card : cards)
+			{
+				System.out.println("GPU: " + card);
+			}
+			gpus.start();
 		}
 		stats.start();
-		gpus.start();
 		linux.start();
 		for (int i = 0; i < 5; i++)
 		{
@@ -263,13 +286,19 @@ public final class Main
 				{
 					continue;
 				}
-				Reading r = m.isGpu() ? gpus.read(m) : m.isLinux() ? linux.read(m) : stats.read(m);
+				Reading r = m.isGpu() ? gpuReadings.read(m) : m.isLinux() ? linux.read(m) : stats.read(m);
 				System.out.printf("%-14s %s%n", m.name().toLowerCase(), r.text);
 			}
 		}
 		stats.close();
 		gpus.close();
+		windowsGpu.close();
 		linux.close();
+	}
+
+	private static boolean isWindows()
+	{
+		return System.getProperty("os.name", "").toLowerCase().contains("win");
 	}
 
 	private static void list(SideMap sideMap) throws IOException
@@ -280,39 +309,56 @@ public final class Main
 			System.out.println("No LED Matrix modules found (USB 32AC:0020).");
 			return;
 		}
-		Map<Side, MatrixDevice> sides = sideMap.assign(devs);
-		for (Map.Entry<Side, MatrixDevice> e : sides.entrySet())
+		try
 		{
-			MatrixDevice d = e.getValue();
-			System.out.printf("%-5s %s  serial %s  firmware %s%n", e.getKey().label(), d.portName(),
-				d.serialNumber(), d.version());
+			Map<Side, MatrixDevice> sides = sideMap.assign(devs);
+			for (Map.Entry<Side, MatrixDevice> e : sides.entrySet())
+			{
+				MatrixDevice d = e.getValue();
+				System.out.printf("%-5s %s  serial %s  firmware %s%n", e.getKey().label(), d.portName(),
+					d.serialNumber(), d.version());
+			}
 		}
-		devs.forEach(MatrixDevice::close);
+		finally
+		{
+			devs.forEach(MatrixDevice::close);
+		}
 	}
 
 	private static void identify(SideMap sideMap) throws IOException, InterruptedException
 	{
 		List<MatrixDevice> devs = ModuleScanner.openAll();
-		Map<Side, MatrixDevice> sides = sideMap.assign(devs);
-		Shading shading = Shading.defaults();
-		for (Map.Entry<Side, MatrixDevice> e : sides.entrySet())
+		try
 		{
-			e.getValue().setHardwareBrightness(255);
-			e.getValue().show(Glyphs.bigLetter(e.getKey() == Side.LEFT ? 'L' : 'R'), shading, true);
-			System.out.println(e.getKey().label() + " module (" + e.getValue().portName() + ") shows "
-				+ (e.getKey() == Side.LEFT ? "L" : "R"));
+			Map<Side, MatrixDevice> sides = sideMap.assign(devs);
+			Shading shading = Shading.defaults();
+			for (Map.Entry<Side, MatrixDevice> e : sides.entrySet())
+			{
+				e.getValue().setHardwareBrightness(255);
+				e.getValue().show(Glyphs.bigLetter(e.getKey() == Side.LEFT ? 'L' : 'R'), shading, true);
+				System.out.println(e.getKey().label() + " module (" + e.getValue().portName() + ") shows "
+					+ (e.getKey() == Side.LEFT ? "L" : "R"));
+			}
+			System.out.println("If they are the wrong way round, run with --swap-sides.");
+			Thread.sleep(5000);
 		}
-		System.out.println("If they are the wrong way round, run with --swap-sides.");
-		Thread.sleep(5000);
-		devs.forEach(MatrixDevice::close);
+		finally
+		{
+			devs.forEach(MatrixDevice::close);
+		}
 	}
 
 	private static void swap(SideMap sideMap) throws IOException
 	{
 		List<MatrixDevice> devs = ModuleScanner.openAll();
-		Map<Side, MatrixDevice> sides = sideMap.assign(devs);
-		sideMap.saveSwapped(sides);
-		System.out.println("Swapped. Saved to " + sideMap.file());
-		devs.forEach(MatrixDevice::close);
+		try
+		{
+			sideMap.saveSwapped(sideMap.assign(devs));
+			System.out.println("Swapped. Saved to " + sideMap.file());
+		}
+		finally
+		{
+			devs.forEach(MatrixDevice::close);
+		}
 	}
 }

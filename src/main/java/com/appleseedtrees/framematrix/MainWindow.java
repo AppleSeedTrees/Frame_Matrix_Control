@@ -359,6 +359,7 @@ final class MainWindow extends JFrame
 		brightness.setToolTipText("How bright the brightest pixels are");
 		brightness.addChangeListener(e ->
 		{
+			settings.setSavingPaused(brightness.getValueIsAdjusting());
 			settings.setBrightness(brightness.getValue());
 			updateSliderLabels();
 		});
@@ -368,6 +369,7 @@ final class MainWindow extends JFrame
 		contrast.setToolTipText("Higher makes dim pixels darker, so they stand apart from bright ones. 0 is the original look.");
 		contrast.addChangeListener(e ->
 		{
+			settings.setSavingPaused(contrast.getValueIsAdjusting());
 			settings.setContrast(contrast.getValue());
 			updateSliderLabels();
 		});
@@ -500,6 +502,7 @@ final class MainWindow extends JFrame
 		Runnable speedText = () -> speedLabel.setText("Speed  " + speed.getValue() + " %");
 		speed.addChangeListener(e ->
 		{
+			settings.setSavingPaused(speed.getValueIsAdjusting());
 			settings.setAnimationSpeed(speed.getValue());
 			speedText.run();
 		});

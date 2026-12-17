@@ -4,6 +4,7 @@ import com.fazecast.jSerialComm.SerialPort;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -34,9 +35,19 @@ final class ModuleScanner
 
 	static List<MatrixDevice> openAll()
 	{
+		return openAll(Set.of());
+	}
+
+	/** Open every module found except on the given ports, which are already open. */
+	static List<MatrixDevice> openAll(Set<String> skip)
+	{
 		List<MatrixDevice> out = new ArrayList<>();
 		for (SerialPort p : findPorts())
 		{
+			if (skip.contains(p.getSystemPortPath()))
+			{
+				continue;
+			}
 			try
 			{
 				out.add(new MatrixDevice(new JSerialLink(p), p.getSerialNumber()));

@@ -71,7 +71,8 @@ The app is developed on a Framework 16 with CachyOS and KDE Plasma, and everythi
 | Modules, preview, timer, animations, RuneLite, local API | Yes | Yes, not yet tried on a real laptop |
 | CPU, memory, CPU temperature, fan, network | Yes | Yes, not yet tried on a real laptop |
 | Battery, disk, Wi-Fi, CPU clock, CPU cores heatmap | Yes | No |
-| dGPU and iGPU readings | AMD graphics only, which is what the Framework 16 has | No |
+| dGPU and iGPU load | AMD graphics only, which is what the Framework 16 has | Yes, not yet tried on a real laptop |
+| dGPU memory, temperature and power | AMD graphics only | No |
 | Power profile shown in the window | KDE Plasma only | No |
 | Lock screen animation | Tested on KDE Plasma; other desktops that report the lock to logind or the screen saver should work | Yes, not yet tried on a real laptop |
 | Dimming with the room's light | Yes | Yes, not yet tried on a real laptop |

@@ -3,13 +3,16 @@ package com.appleseedtrees.framematrix;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import java.util.logging.Level;
@@ -30,7 +33,8 @@ public final class DisplayManager implements AutoCloseable
 	/** Look for modules again this often while one is missing. */
 	static final long RESCAN_MS = 5_000;
 
-	private final Supplier<List<MatrixDevice>> discover;
+	/** Opens the modules found, skipping the ports given, which are already open. */
+	private final Function<Set<String>, List<MatrixDevice>> discover;
 	private final SideMap sideMap;
 	private final ScheduledExecutorService io = Executors.newSingleThreadScheduledExecutor(r ->
 	{
@@ -57,6 +61,15 @@ public final class DisplayManager implements AutoCloseable
 	private long lastScanAt;
 
 	public DisplayManager(Supplier<List<MatrixDevice>> discover, SideMap sideMap)
+	{
+		this(sideMap, skip -> discover.get());
+	}
+
+	/**
+	 * @param discover opens the modules it finds, except on the ports it is given:
+	 *                 those are already open here, and on Windows a second open fails
+	 */
+	public DisplayManager(SideMap sideMap, Function<Set<String>, List<MatrixDevice>> discover)
 	{
 		this.discover = discover;
 		this.sideMap = sideMap;
@@ -190,7 +203,23 @@ public final class DisplayManager implements AutoCloseable
 		draw(woke);
 	}
 
+	/**
+	 * Runs every second. An error here must not escape: the scheduler would quietly
+	 * stop calling it, and with it reconnecting, the keepalive and idle sleep.
+	 */
 	void tick()
+	{
+		try
+		{
+			tickOnce();
+		}
+		catch (RuntimeException e)
+		{
+			log.log(Level.WARNING, "Display update failed", e);
+		}
+	}
+
+	private void tickOnce()
 	{
 		long now = clock.getAsLong();
 		if (devices.size() < 2 && now - lastScanAt >= RESCAN_MS)
@@ -322,7 +351,9 @@ public final class DisplayManager implements AutoCloseable
 		List<MatrixDevice> found;
 		try
 		{
-			found = discover.get();
+			Set<String> open = new HashSet<>();
+			devices.values().forEach(d -> open.add(d.portName()));
+			found = discover.apply(open);
 		}
 		catch (RuntimeException e)
 		{

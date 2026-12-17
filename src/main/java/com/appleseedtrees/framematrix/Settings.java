@@ -1,8 +1,8 @@
 package com.appleseedtrees.framematrix;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.EnumMap;
@@ -23,6 +23,8 @@ public final class Settings
 	public static final int DEFAULT_BRIGHTNESS = 48;
 
 	private final Path file;
+	private boolean savingPaused;
+	private boolean unsaved;
 	private final Map<Side, Source> sources = new EnumMap<>(Side.class);
 	private final Map<Side, Style> styles = new EnumMap<>(Side.class);
 	/** Per side: an icon at the top of the bar, and a line at the last half minute's peak. */
@@ -523,8 +525,27 @@ public final class Settings
 		return Math.max(1, Math.min(100, v));
 	}
 
+	/**
+	 * While a slider is being dragged, changes take effect at once but are only
+	 * written to disk when it is let go, not on every step of the drag.
+	 */
+	public synchronized void setSavingPaused(boolean paused)
+	{
+		savingPaused = paused;
+		if (!paused && unsaved)
+		{
+			save();
+		}
+	}
+
 	private void save()
 	{
+		if (savingPaused)
+		{
+			unsaved = true;
+			return;
+		}
+		unsaved = false;
 		if (file == null)
 		{
 			return;
@@ -558,11 +579,9 @@ public final class Settings
 		p.setProperty("runelite.warn", Integer.toString(warnPercent));
 		try
 		{
-			Files.createDirectories(file.getParent());
-			try (OutputStream out = Files.newOutputStream(file))
-			{
-				p.store(out, "Frame Matrix Control settings");
-			}
+			ByteArrayOutputStream out = new ByteArrayOutputStream();
+			p.store(out, "Frame Matrix Control settings");
+			AtomicFiles.write(file, out.toByteArray());
 		}
 		catch (IOException e)
 		{
