@@ -55,16 +55,55 @@ An open-source desktop app for the Framework Laptop 16 LED Matrix modules. It sh
 Needs Java 21.
 
 ```sh
-./gradlew build
-java -jar build/libs/frame-matrix-control-0.8.0-all.jar              # open the window
-java -jar build/libs/frame-matrix-control-0.8.0-all.jar --background # run without the window
-java -jar build/libs/frame-matrix-control-0.8.0-all.jar --list       # list the modules found
-java -jar build/libs/frame-matrix-control-0.8.0-all.jar --sensors    # print the PC readings for 5 seconds
-java -jar build/libs/frame-matrix-control-0.8.0-all.jar --timer 25m  # start a 25 minute timer in the running app
-java -jar build/libs/frame-matrix-control-0.8.0-all.jar --timer stop # stop it, or dismiss its ending
+sudo cp 70-frame-matrix-control.rules /etc/udev/rules.d/
+sudo udevadm control --reload && sudo udevadm trigger
+java -jar frame-matrix-control-<version>-all.jar
 ```
 
-On Linux, install the udev rule in [`dist/`](dist/) so the app can open the modules without joining the `uucp` or `dialout` group, and use the systemd user service there to start it at login.
+[dist/frame-matrix-control.service](dist/frame-matrix-control.service) is a systemd user service that starts the jar at login; the steps are at the top of the file.
+
+## What works where
+
+The app is developed on a Framework 16 with CachyOS and KDE Plasma, and everything works there. Other systems are less tested:
+
+| Feature | Linux | Windows |
+| --- | --- | --- |
+| Modules, preview, timer, animations, RuneLite, local API | Yes | Yes, not yet tried on a real laptop |
+| CPU, memory, CPU temperature, fan, network | Yes | Yes, not yet tried on a real laptop |
+| Battery, disk, Wi-Fi, CPU clock, CPU cores heatmap | Yes | No |
+| dGPU and iGPU readings | AMD graphics only, which is what the Framework 16 has | No |
+| Power profile shown in the window | KDE Plasma only | No |
+| Lock screen animation | Tested on KDE Plasma; other desktops that report the lock to logind or the screen saver should work | Yes, not yet tried on a real laptop |
+| Dimming with the room's light | Yes | Yes, not yet tried on a real laptop |
+
+If something doesn't work on your system, please [open an issue](https://github.com/AppleSeedTrees/Frame_Matrix_Control/issues) and include what `--sensors` prints.
+
+## Command line
+
+Run `frame-matrix-control` (AUR), `/opt/frame-matrix-control/bin/frame-matrix-control` (.deb or .rpm) or `java -jar frame-matrix-control-<version>-all.jar` with one of these:
+
+```sh
+frame-matrix-control              # open the window
+frame-matrix-control --background # run without the window
+frame-matrix-control --list       # list the modules found
+frame-matrix-control --sensors    # print the PC readings for 5 seconds
+frame-matrix-control --timer 25m  # start a 25 minute timer in the running app
+frame-matrix-control --timer stop # stop it, or dismiss its ending
+```
+
+## Build it yourself
+
+You need Java 21. `./gradlew fatJar` builds `build/libs/frame-matrix-control-<version>-all.jar`, and `./gradlew test` runs the tests. The version is set in [gradle.properties](gradle.properties).
+
+## Make a release
+
+Releases are built by GitHub Actions ([.github/workflows/release.yml](.github/workflows/release.yml)):
+
+1. On GitHub, open **Releases**, then **Draft a new release**.
+2. Under **Choose a tag**, type a new tag such as `v0.9.0` and pick **Create new tag on publish**. Leave the target as `main`.
+3. Press **Generate release notes** if you like, then **Publish release**.
+
+When the build on the **Actions** tab finishes, the Windows installer, the `.deb`, the `.rpm`, the jar and a `SHA256SUMS` file appear on the release. The version number comes from the tag. For the AUR, update `pkgver` in [packaging/aur/PKGBUILD](packaging/aur/PKGBUILD) and follow [packaging/aur/README.md](packaging/aur/README.md).
 
 ## License
 
