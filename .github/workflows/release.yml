@@ -33,7 +33,7 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME#v}"; else v="$(sed -n 's/^appVersion=//p' gradle.properties)"; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
       - name: Build the jar
-        run: ./gradlew fatJar -PappVersion=${{ steps.version.outputs.version }} --no-daemon
+        run: ./gradlew fatJar "-PappVersion=${{ steps.version.outputs.version }}" --no-daemon
       - name: Install packaging tools
         run: sudo apt-get update && sudo apt-get install -y fakeroot rpm
       - name: Build .deb and .rpm
@@ -84,7 +84,7 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME#v}"; else v="$(sed -n 's/^appVersion=//p' gradle.properties | tr -d '\r')"; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
       - name: Build the jar
-        run: ./gradlew fatJar -PappVersion=${{ steps.version.outputs.version }} --no-daemon
+        run: ./gradlew fatJar "-PappVersion=${{ steps.version.outputs.version }}" --no-daemon
       - name: Find WiX
         shell: pwsh
         run: |
