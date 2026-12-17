@@ -11,11 +11,9 @@ import java.util.Map;
 final class GameAlerts
 {
 	/** How long an XP drop stays on screen. */
-	static final long DROP_MS = 2_200;
+	static final long DROP_MS = 2_600;
 	/** The edge flash that opens a drop. */
 	static final long FLASH_MS = 300;
-	/** Rows the number climbs while it shows. */
-	static final int RISE = 8;
 	/** The rest of the picture is dimmed to this share while a drop shows, so the number reads. */
 	static final double DIM_BEHIND = 0.25;
 	static final int MAX_DIGITS = 5;
@@ -92,13 +90,21 @@ final class GameAlerts
 		}
 	}
 
-	/**
-	 * Draw an XP drop over a picture: a short flash around the edge, then the
-	 * number, one digit above the next, rising and fading.
-	 *
-	 * @param ms time since the drop
-	 */
+	/** XP drop without a skill symbol. */
 	static byte[] xpDrop(byte[] base, long amount, long ms)
+	{
+		return xpDrop(base, amount, null, ms);
+	}
+
+	/**
+	 * Draw an XP drop over a picture: a short flash around the edge, the
+	 * skill's symbol at the top, and the number, one digit above the next,
+	 * rising from the bottom edge up to just under the symbol, then fading.
+	 *
+	 * @param skill the skill that gained the most XP, or null for no symbol
+	 * @param ms    time since the drop
+	 */
+	static byte[] xpDrop(byte[] base, long amount, String skill, long ms)
 	{
 		byte[] img = new byte[Frame.PIXELS];
 		if (base != null)
@@ -114,24 +120,58 @@ final class GameAlerts
 		}
 		String digits = Long.toString(Math.min(99_999, Math.max(0, amount)));
 		int height = digits.length() * (Digits.HEIGHT + 1) - 1;
+		// The symbol sits at the top when the number still fits under it (up to four digits).
+		boolean icon = SkillIcons.has(skill) && height <= Frame.HEIGHT - ICON_ROWS;
+		int ceiling = icon ? ICON_ROWS : 0;
 		double t = Math.min(1, ms / (double) DROP_MS);
-		double eased = 1 - (1 - t) * (1 - t);
-		int top = (Frame.HEIGHT - height) / 2 + RISE / 2 - (int) Math.round(RISE * eased);
-		int level = t < 0.6 ? 255 : (int) Math.round(255 * (1 - (t - 0.6) / 0.4));
+		int level = t < FADE_FROM ? 255 : (int) Math.round(255 * (1 - (t - FADE_FROM) / (1 - FADE_FROM)));
 		if (level <= 0)
 		{
 			return img;
 		}
+		// From the first digit showing at the bottom edge to the whole number just under the symbol.
+		int startTop = Frame.HEIGHT - Digits.HEIGHT;
+		int endTop = ceiling;
+		// A steady climb, as XP drops do in the game.
+		double rise = Math.min(1, t / FADE_FROM);
+		int top = startTop - (int) Math.round((startTop - endTop) * rise);
+		if (icon)
+		{
+			SkillIcons.draw(img, skill, 0, level);
+		}
 		int left = (Frame.WIDTH - Digits.WIDTH) / 2;
 		for (int k = 0; k < digits.length(); k++)
 		{
-			int y = top + k * (Digits.HEIGHT + 1);
-			if (y >= 0 && y + Digits.HEIGHT <= Frame.HEIGHT)
-			{
-				Digits.draw(img, digits.charAt(k) - '0', left, y, 1, level);
-			}
+			drawDigitClipped(img, digits.charAt(k) - '0', left, top + k * (Digits.HEIGHT + 1), ceiling, level);
 		}
 		return img;
+	}
+
+	/** Rows at the top kept for the skill's symbol and the gap under it. */
+	static final int ICON_ROWS = SkillIcons.SIZE + 1;
+	/** Share of the drop spent rising; it fades out over the rest. */
+	static final double FADE_FROM = 0.75;
+
+	/** One digit, leaving out any row above {@code ceiling} or below the bottom edge. */
+	private static void drawDigitClipped(byte[] img, int digit, int left, int top, int ceiling, int level)
+	{
+		byte[] glyph = new byte[Frame.PIXELS];
+		Digits.draw(glyph, digit, left, 0, 1, 255);
+		for (int y = 0; y < Digits.HEIGHT; y++)
+		{
+			int row = top + y;
+			if (row < ceiling || row >= Frame.HEIGHT)
+			{
+				continue;
+			}
+			for (int x = left; x < left + Digits.WIDTH; x++)
+			{
+				if (glyph[Frame.index(x, y)] != 0)
+				{
+					img[Frame.index(x, row)] = (byte) level;
+				}
+			}
+		}
 	}
 
 	/**

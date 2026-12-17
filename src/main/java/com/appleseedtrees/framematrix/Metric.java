@@ -60,6 +60,16 @@ public enum Metric
 		this.origin = origin;
 	}
 
+	/**
+	 * True when a reading near full is a warning, so the dashboard blinks its
+	 * number above 90 %. Not for RuneLite readings, the battery or Wi-Fi, where
+	 * full is good.
+	 */
+	public boolean blinksWhenHigh()
+	{
+		return !isGame() && this != BATTERY && this != WIFI;
+	}
+
 	/** True for readings that come from RuneLite rather than this PC. */
 	public boolean isGame()
 	{

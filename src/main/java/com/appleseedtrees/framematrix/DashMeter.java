@@ -5,7 +5,7 @@ package com.appleseedtrees.framematrix;
  * percentage at the top, and under it a stack of segments, each flush to the
  * right edge and longer than the one below, so the lit segments form a solid
  * wedge that widens to the left as it climbs. Unlit segments are thin and glow
- * faintly, like an LCD's unpowered segments. Above 90 % the readout blinks.
+ * faintly, like an LCD's unpowered segments. Above 90 % the readout blinks, for readings where that is a warning.
  */
 final class DashMeter
 {
@@ -43,6 +43,12 @@ final class DashMeter
 	 */
 	static byte[] render(double used, int number, double seconds)
 	{
+		return render(used, number, seconds, true);
+	}
+
+	/** @param blink whether the readout blinks above 90 % (only where a high reading is a warning) */
+	static byte[] render(double used, int number, double seconds, boolean blink)
+	{
 		byte[] img = new byte[Frame.PIXELS];
 		int lit = litSegments(used);
 		for (int i = 0; i < SEGMENTS; i++)
@@ -60,7 +66,7 @@ final class DashMeter
 				}
 			}
 		}
-		boolean blinkOff = used >= 0.9 && (long) Math.floor(seconds * 2) % 2 == 1;
+		boolean blinkOff = blink && used >= 0.9 && (long) Math.floor(seconds * 2) % 2 == 1;
 		if (number < 0)
 		{
 			Digits.drawDashes(img, 0, 2, 255);
@@ -80,6 +86,12 @@ final class DashMeter
 	 */
 	static byte[] renderShort(double used, int number, double seconds, int rows)
 	{
+		return renderShort(used, number, seconds, rows, true);
+	}
+
+	/** @param blink whether the readout blinks above 90 % */
+	static byte[] renderShort(double used, int number, double seconds, int rows, boolean blink)
+	{
 		byte[] img = new byte[Frame.PIXELS];
 		int segments = Math.max(2, rows - Digits.HEIGHT - 1);
 		int lit = (int) Math.round(Math.max(0, Math.min(1, used)) * segments);
@@ -93,7 +105,7 @@ final class DashMeter
 				img[Frame.index(x, y)] = (byte) level;
 			}
 		}
-		boolean blinkOff = used >= 0.9 && (long) Math.floor(seconds * 2) % 2 == 1;
+		boolean blinkOff = blink && used >= 0.9 && (long) Math.floor(seconds * 2) % 2 == 1;
 		if (number < 0)
 		{
 			Digits.drawDashes(img, 0, 1, 255);
