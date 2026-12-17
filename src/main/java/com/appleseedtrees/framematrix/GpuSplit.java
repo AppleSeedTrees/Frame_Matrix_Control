@@ -95,6 +95,12 @@ final class GpuSplit
 	{
 		switch (style)
 		{
+			case HELIX:
+			case CLOUDS:
+			case STRIPES:
+			case PLASMA:
+			case WAVES:
+				return AnimatedBar.render(style.animation(), card.fill, seconds, Side.LEFT, PANEL_ROWS);
 			case FLAMES:
 				return FlameBar.render(card.fill, seconds, PANEL_ROWS);
 			case RAIN:

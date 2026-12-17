@@ -168,6 +168,21 @@ public class CompositorTest
 	}
 
 	@Test
+	public void animatedBarStylePlaysItsAnimationInsideTheBar()
+	{
+		settings.setSource(Side.RIGHT, Source.MEMORY);
+		settings.setStyle(Side.RIGHT, Style.HELIX);
+		for (int i = 0; i < 60; i++)
+		{
+			clock.millis += Compositor.TICK_MS;
+			compositor.tick();
+		}
+		double t = clock.millis / 1000.0;
+		assertArrayEquals(AnimatedBar.render(Animation.HELIX, 0.4, t, Side.RIGHT, Frame.HEIGHT),
+			compositor.snapshot().right);
+	}
+
+	@Test
 	public void missingSensorShowsDashes()
 	{
 		settings.setSource(Side.LEFT, Source.FAN);

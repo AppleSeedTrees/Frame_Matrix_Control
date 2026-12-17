@@ -6,13 +6,32 @@ public enum Style
 	FLAMES("Flames"),
 	DASHBOARD("Dashboard"),
 	RAIN("Rain"),
-	WATERFALL("Waterfall");
+	WATERFALL("Waterfall"),
+	/** Animated bars: one of the animations plays inside a bar that rises and falls with the reading. */
+	HELIX("Helix bar", Animation.HELIX),
+	CLOUDS("Clouds bar", Animation.CLOUDS),
+	STRIPES("Stripes bar", Animation.STRIPES),
+	PLASMA("Plasma bar", Animation.PLASMA),
+	WAVES("Waves bar", Animation.WAVES);
 
 	private final String label;
+	private final Animation animation;
 
 	Style(String label)
 	{
+		this(label, null);
+	}
+
+	Style(String label, Animation animation)
+	{
 		this.label = label;
+		this.animation = animation;
+	}
+
+	/** The animation that plays inside the bar, or null for the drawn styles. */
+	public Animation animation()
+	{
+		return animation;
 	}
 
 	@Override

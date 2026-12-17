@@ -115,16 +115,16 @@ public class ContrastAndWaterfallTest
 	}
 
 	@Test
-	public void waterfallPutsTheNewestRowAtTheBottomAndFadesUpward()
+	public void waterfallPutsTheNewestRowAtTheTopAndFadesDownward()
 	{
 		double[] older = new double[Frame.HEIGHT - 1];
 		java.util.Arrays.fill(older, 1.0);
 		byte[] img = WaterfallBar.render(1.0, older, Frame.HEIGHT);
-		assertEquals(WaterfallBar.NEWEST, at(img, Frame.WIDTH - 1, Frame.HEIGHT - 1));
-		assertEquals(WaterfallBar.OLDEST, at(img, Frame.WIDTH - 1, 0));
+		assertEquals(WaterfallBar.NEWEST, at(img, Frame.WIDTH - 1, 0));
+		assertEquals(WaterfallBar.OLDEST, at(img, Frame.WIDTH - 1, Frame.HEIGHT - 1));
 		for (int y = 1; y < Frame.HEIGHT; y++)
 		{
-			assertTrue(at(img, Frame.WIDTH - 1, y) >= at(img, Frame.WIDTH - 1, y - 1));
+			assertTrue(at(img, Frame.WIDTH - 1, y) <= at(img, Frame.WIDTH - 1, y - 1));
 		}
 	}
 
@@ -162,15 +162,15 @@ public class ContrastAndWaterfallTest
 			clock.millis += Compositor.TICK_MS;
 			c.tick();
 		}
-		// One second later a second sample is in: the row above the live one holds
-		// it (0.9), and the row above that the first one (0.2 of 9 columns, under 2).
+		// One second later a second sample is in: the row below the live one holds
+		// it (0.9), and the row below that the first one (0.2 of 9 columns, under 2).
 		byte[] img = c.snapshot().left;
-		assertTrue(at(img, 7, Frame.HEIGHT - 2) > 0);
-		int row = Frame.HEIGHT - 3;
+		assertTrue(at(img, 7, 1) > 0);
+		int row = 2;
 		assertTrue(at(img, 0, row) > 0);
 		assertEquals(0, at(img, 3, row));
-		assertEquals(WaterfallBar.GAP, at(img, Frame.WIDTH / 2, Frame.HEIGHT - 4));
-		// The newest row has eased most of the way to 0.9.
-		assertTrue(at(img, 6, Frame.HEIGHT - 1) > 0);
+		assertEquals(WaterfallBar.GAP, at(img, Frame.WIDTH / 2, 3));
+		// The newest row, at the top, has eased most of the way to 0.9.
+		assertTrue(at(img, 6, 0) > 0);
 	}
 }

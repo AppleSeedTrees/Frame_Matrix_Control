@@ -2,9 +2,9 @@ package com.appleseedtrees.framematrix;
 
 /**
  * A reading's recent history, one row per second: the newest row is at the
- * bottom and older rows sit above it, dimmer the older they are. In each row
+ * top and older rows sit below it, dimmer the older they are. In each row
  * the value is how far a line reaches across from the left, with a brighter
- * pixel at its tip, so a spike stays in view as it climbs up the panel.
+ * pixel at its tip, so a spike stays in view as it falls down the panel.
  *
  * <p>Pure function of its inputs, so it can be tested and previewed.
  */
@@ -25,7 +25,7 @@ final class WaterfallBar
 	}
 
 	/**
-	 * @param live    the current value, 0..1, for the bottom row, so it moves smoothly
+	 * @param live    the current value, 0..1, for the top row, so it moves smoothly
 	 *                between samples; negative when there is no reading
 	 * @param history older samples, newest first, {@code NaN} where there was no reading
 	 * @param rows    panel height; rows 0 .. rows - 1 are drawn
@@ -36,7 +36,8 @@ final class WaterfallBar
 		rows = Math.max(1, Math.min(Frame.HEIGHT, rows));
 		for (int age = 0; age < rows; age++)
 		{
-			int y = rows - 1 - age;
+			// Newest at the top, flowing down like water.
+			int y = age;
 			double value = age == 0 ? (live < 0 ? Double.NaN : live)
 				: age - 1 < history.length ? history[age - 1] : Double.NaN;
 			// Fade evenly from the newest row to the oldest one on a full module.
