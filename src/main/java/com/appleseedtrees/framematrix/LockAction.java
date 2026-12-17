@@ -5,9 +5,7 @@ public enum LockAction
 {
 	KEEP("Keep as is"),
 	BLANK("Turn off"),
-	BREATHING("Breathing"),
-	WAVES("Waves"),
-	FRACTAL("Fractal");
+	ANIMATION("Play an animation");
 
 	private final String label;
 
@@ -16,10 +14,10 @@ public enum LockAction
 		this.label = label;
 	}
 
-	/** True for the slow animations, which replace what both modules show. */
+	/** True when the lock screen plays an animation on both modules. */
 	public boolean animates()
 	{
-		return this == BREATHING || this == WAVES || this == FRACTAL;
+		return this == ANIMATION;
 	}
 
 	@Override
@@ -40,7 +38,9 @@ public enum LockAction
 		}
 		catch (IllegalArgumentException e)
 		{
-			return fallback;
+			// Before animations had their own list, each lock animation was its own choice.
+			return Animation.parse(value, null) != null || "fractal".equalsIgnoreCase(value.trim())
+				? ANIMATION : fallback;
 		}
 	}
 }

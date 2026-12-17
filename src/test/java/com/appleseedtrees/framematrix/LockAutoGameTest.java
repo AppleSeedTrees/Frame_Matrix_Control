@@ -85,26 +85,15 @@ public class LockAutoGameTest
 	}
 
 	@Test
-	public void lockScenesStayDimAndMove()
-	{
-		for (LockAction a : new LockAction[] {LockAction.BREATHING, LockAction.WAVES, LockAction.FRACTAL})
-		{
-			byte[] one = LockScene.render(a, 1.0, Side.LEFT);
-			byte[] two = LockScene.render(a, 3.5, Side.LEFT);
-			assertEquals(Frame.PIXELS, one.length);
-			assertTrue(a + " too bright", max(one) <= LockScene.MAX && max(two) <= LockScene.MAX);
-			assertTrue(a + " is dark", litSum(one) + litSum(two) > 0);
-			assertFalse(a + " doesn't move", Arrays.equals(one, two));
-		}
-	}
-
-	@Test
 	public void lockActionsParseAndSayIfTheyAnimate()
 	{
-		assertEquals(LockAction.WAVES, LockAction.parse("WAVES", LockAction.KEEP));
+		assertEquals(LockAction.ANIMATION, LockAction.parse("animation", LockAction.KEEP));
 		assertEquals(LockAction.KEEP, LockAction.parse("nonsense", LockAction.KEEP));
+		// Older settings named the animation itself, Fractal included.
+		assertEquals(LockAction.ANIMATION, LockAction.parse("waves", LockAction.KEEP));
+		assertEquals(LockAction.ANIMATION, LockAction.parse("fractal", LockAction.KEEP));
 		assertFalse(LockAction.BLANK.animates());
-		assertTrue(LockAction.FRACTAL.animates());
+		assertTrue(LockAction.ANIMATION.animates());
 	}
 
 	private static Compositor compositor(Settings settings, CompositorTest.TestClock clock,
@@ -131,13 +120,14 @@ public class LockAutoGameTest
 		c.tick();
 		assertEquals(0, litSum(c.snapshot().left));
 		assertEquals(0, litSum(c.snapshot().right));
-		settings.setLockAction(LockAction.WAVES);
+		settings.setLockAction(LockAction.ANIMATION);
+		settings.setLockAnimation(Animation.WAVES);
 		c.tick();
 		assertTrue(litSum(c.snapshot().left) > 0);
-		assertTrue(max(c.snapshot().left) <= LockScene.MAX);
+		assertTrue(max(c.snapshot().left) <= Compositor.LOCK_MAX);
 		settings.setLockAction(LockAction.KEEP);
 		c.tick();
-		assertTrue(max(c.snapshot().left) > LockScene.MAX);
+		assertTrue(max(c.snapshot().left) > Compositor.LOCK_MAX);
 	}
 
 	@Test
@@ -377,13 +367,13 @@ public class LockAutoGameTest
 	{
 		Path file = Files.createTempFile("settings", ".properties");
 		Settings s = new Settings(file);
-		s.setLockAction(LockAction.FRACTAL);
+		s.setLockAction(LockAction.ANIMATION);
 		s.setFollowLight(true);
 		s.setAutoSeconds(500);
 		s.setXpDrops(false);
 		s.setWarnPercent(40);
 		Settings back = new Settings(file);
-		assertEquals(LockAction.FRACTAL, back.lockAction());
+		assertEquals(LockAction.ANIMATION, back.lockAction());
 		assertTrue(back.followLight());
 		assertEquals(120, back.autoSeconds());
 		assertFalse(back.xpDrops());

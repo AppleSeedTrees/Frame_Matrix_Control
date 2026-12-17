@@ -39,7 +39,7 @@ final class MainWindow extends JFrame
 	private final JLabel brightnessLabel = new JLabel();
 	private final JLabel contrastLabel = new JLabel();
 	private final javax.swing.JTabbedPane tabs = new javax.swing.JTabbedPane();
-	private static final int TIMER_TAB = 1;
+	private static final int TIMER_TAB = 4;
 	private final JLabel appStatus = new JLabel("No app is sending images right now.");
 	private boolean shownOnce;
 	private final java.util.function.Supplier<String> gameStatus;
@@ -114,12 +114,42 @@ final class MainWindow extends JFrame
 
 		c.insets = new Insets(0, 0, 4, 0);
 		p.add(new JLabel("Shows"), c);
-		JComboBox<Source> picker = new JComboBox<>(Source.values());
-		// Show every choice without scrolling, so Compact and Off are easy to find.
-		picker.setMaximumRowCount(Source.values().length);
-		picker.setSelectedItem(settings.source(side));
-		c.insets = new Insets(0, 0, 6, 0);
+		// Two pickers: the group (System monitoring, OSRS, Animations, Other), then what in it.
+		JComboBox<Source.Category> category = new JComboBox<>(Source.Category.values());
+		category.setSelectedItem(settings.source(side).category());
+		JComboBox<Object> picker = new JComboBox<>();
+		// Show every choice without scrolling, so the longest group fits.
+		picker.setMaximumRowCount(Source.Category.SYSTEM.sources().size());
+		boolean[] filling = {false};
+		Runnable fillPicker = () ->
+		{
+			filling[0] = true;
+			picker.removeAllItems();
+			Source.Category chosen = (Source.Category) category.getSelectedItem();
+			if (chosen == Source.Category.ANIMATIONS)
+			{
+				for (Animation a : Animation.values())
+				{
+					picker.addItem(a);
+				}
+				picker.setSelectedItem(settings.animation(side));
+			}
+			else
+			{
+				for (Source s : chosen.sources())
+				{
+					picker.addItem(s);
+				}
+				Source current = settings.source(side);
+				picker.setSelectedItem(current.category() == chosen ? current : picker.getItemAt(0));
+			}
+			filling[0] = false;
+		};
+		fillPicker.run();
+		c.insets = new Insets(0, 0, 4, 0);
 		c.fill = GridBagConstraints.HORIZONTAL;
+		p.add(category, c);
+		c.insets = new Insets(0, 0, 6, 0);
 		p.add(picker, c);
 
 		JComboBox<Style> style = new JComboBox<>(Style.values());
@@ -160,13 +190,14 @@ final class MainWindow extends JFrame
 		JPanel options = new JPanel(cards);
 		options.add(styleCard, "style");
 		options.add(compactRow, "compact");
+		options.add(new JPanel(), "none");
 		c.insets = new Insets(0, 0, 4, 0);
 		p.add(options, c);
 
 		Runnable showOptions = () ->
 		{
 			Source chosen = settings.source(side);
-			cards.show(options, chosen == Source.COMPACT ? "compact" : "style");
+			cards.show(options, chosen == Source.COMPACT ? "compact" : chosen == Source.ANIMATION ? "none" : "style");
 			boolean auto = chosen == Source.AUTO_ROTATE || chosen == Source.AUTO_UNUSUAL;
 			style.setEnabled(chosen.metric() != null || chosen == Source.GPU_SPLIT || auto);
 			// Auto mode always shows the icon, since the reading changes under you.
@@ -174,10 +205,30 @@ final class MainWindow extends JFrame
 			peakLine.setEnabled((chosen.metric() != null || auto) && settings.style(side) != Style.WATERFALL);
 		};
 		style.addActionListener(e -> showOptions.run());
-		picker.addActionListener(e ->
+		Runnable apply = () ->
 		{
-			settings.setSource(side, (Source) picker.getSelectedItem());
+			Object item = picker.getSelectedItem();
+			if (filling[0] || item == null)
+			{
+				return;
+			}
+			if (item instanceof Animation)
+			{
+				settings.setAnimation(side, (Animation) item);
+				settings.setSource(side, Source.ANIMATION);
+			}
+			else
+			{
+				settings.setSource(side, (Source) item);
+			}
 			showOptions.run();
+		};
+		picker.addActionListener(e -> apply.run());
+		// A new group shows its first choice (or what this side already shows from it) straight away.
+		category.addActionListener(e ->
+		{
+			fillPicker.run();
+			apply.run();
 		});
 		showOptions.run();
 
@@ -197,6 +248,9 @@ final class MainWindow extends JFrame
 		p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
 
 		tabs.addTab("Display", padded(displayControls()));
+		tabs.addTab("System monitoring", padded(systemControls()));
+		tabs.addTab("OSRS", padded(osrsControls()));
+		tabs.addTab("Animations", padded(animationControls()));
 		tabs.addTab("Timer", padded(timerControls()));
 		tabs.setAlignmentX(CENTER_ALIGNMENT);
 		p.add(tabs);
@@ -239,7 +293,7 @@ final class MainWindow extends JFrame
 
 	/**
 	 * Brightness sets the brightest pixel; Contrast pushes the dim ones darker
-	 * without changing the brightest. Then the RuneLite port.
+	 * without changing the brightest. Then the battery saver and room light.
 	 */
 	private JPanel displayControls()
 	{
@@ -270,14 +324,6 @@ final class MainWindow extends JFrame
 
 		addRow(p, c, new JLabel("Battery saver"), batteryControls());
 
-		JComboBox<LockAction> lock = new JComboBox<>(LockAction.values());
-		lock.setSelectedItem(settings.lockAction());
-		lock.setToolTipText("What the modules do while the screen is locked: stay as they are, turn off, or play a slow, dim animation");
-		lock.addActionListener(e -> settings.setLockAction((LockAction) lock.getSelectedItem()));
-		JPanel lockRow = new JPanel(new BorderLayout(8, 0));
-		lockRow.add(lock, BorderLayout.WEST);
-		addRow(p, c, new JLabel("Screen locked"), lockRow);
-
 		javax.swing.JCheckBox light = new javax.swing.JCheckBox("Follow room light", settings.followLight());
 		light.setToolTipText("Dim the modules in a dark room, using the light sensor above the screen. Brightness stays the most they get.");
 		light.addActionListener(e -> settings.setFollowLight(light.isSelected()));
@@ -287,6 +333,17 @@ final class MainWindow extends JFrame
 		lightRow.add(lightLabel, BorderLayout.CENTER);
 		addRow(p, c, new JLabel("Light"), lightRow);
 
+		return p;
+	}
+
+	/** Settings for the system readings: how long each one shows in auto mode. */
+	private JPanel systemControls()
+	{
+		JPanel p = new JPanel(new GridBagLayout());
+		GridBagConstraints c = new GridBagConstraints();
+		c.gridy = 0;
+		c.insets = new Insets(0, 0, 6, 8);
+		c.anchor = GridBagConstraints.WEST;
 		javax.swing.JSpinner autoSeconds = new javax.swing.JSpinner(
 			new javax.swing.SpinnerNumberModel(settings.autoSeconds(), 3, 120, 1));
 		autoSeconds.setToolTipText("How long each reading shows when a side is set to \"Auto: rotate readings\"");
@@ -297,6 +354,17 @@ final class MainWindow extends JFrame
 		autoRow.add(new JLabel("seconds"));
 		addRow(p, c, new JLabel("Auto"), autoRow);
 
+		return p;
+	}
+
+	/** RuneLite: where the plugin's readings come from, the XP drop pop-up and the low Hitpoints or Prayer warning. */
+	private JPanel osrsControls()
+	{
+		JPanel p = new JPanel(new GridBagLayout());
+		GridBagConstraints c = new GridBagConstraints();
+		c.gridy = 0;
+		c.insets = new Insets(0, 0, 6, 8);
+		c.anchor = GridBagConstraints.WEST;
 		// RuneLite readings come from the ESP32 XP Tracker plugin's local web server.
 		javax.swing.JSpinner port = new javax.swing.JSpinner(
 			new javax.swing.SpinnerNumberModel(settings.gamePort(), 1, 65535, 1));
@@ -323,6 +391,57 @@ final class MainWindow extends JFrame
 		extras.add(warn);
 		extras.add(new JLabel("% HP or Prayer"));
 		addRow(p, c, new JLabel("RuneLite"), extras);
+		return p;
+	}
+
+	/** What plays on the lock screen, and how fast every animation runs. */
+	private JPanel animationControls()
+	{
+		JPanel p = new JPanel(new GridBagLayout());
+		GridBagConstraints c = new GridBagConstraints();
+		c.gridy = 0;
+		c.insets = new Insets(0, 0, 6, 8);
+		c.anchor = GridBagConstraints.WEST;
+
+		JComboBox<LockAction> lock = new JComboBox<>(LockAction.values());
+		lock.setSelectedItem(settings.lockAction());
+		lock.setToolTipText("What the modules do while the screen is locked: stay as they are, turn off, or play an animation, dimmed so a dark room stays dark");
+		JComboBox<Animation> lockAnimation = new JComboBox<>(Animation.values());
+		lockAnimation.setMaximumRowCount(Animation.values().length);
+		lockAnimation.setSelectedItem(settings.lockAnimation());
+		lockAnimation.setToolTipText("The animation the lock screen plays");
+		lockAnimation.setEnabled(settings.lockAction().animates());
+		lockAnimation.addActionListener(e -> settings.setLockAnimation((Animation) lockAnimation.getSelectedItem()));
+		lock.addActionListener(e ->
+		{
+			settings.setLockAction((LockAction) lock.getSelectedItem());
+			lockAnimation.setEnabled(settings.lockAction().animates());
+		});
+		JPanel lockRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
+		lockRow.add(lock);
+		lockRow.add(lockAnimation);
+		addRow(p, c, new JLabel("Screen locked"), lockRow);
+
+		JLabel speedLabel = new JLabel();
+		JSlider speed = new JSlider(Settings.MIN_ANIMATION_SPEED, Settings.MAX_ANIMATION_SPEED, settings.animationSpeed());
+		speed.setToolTipText("How fast every animation plays, on a side or on the lock screen. 100 % is normal.");
+		Runnable speedText = () -> speedLabel.setText("Speed  " + speed.getValue() + " %");
+		speed.addChangeListener(e ->
+		{
+			settings.setAnimationSpeed(speed.getValue());
+			speedText.run();
+		});
+		speedText.run();
+		speedLabel.setPreferredSize(new java.awt.Dimension(110, speedLabel.getPreferredSize().height));
+		addRow(p, c, speedLabel, speed);
+
+		JLabel hint = new JLabel("To show an animation on a module, pick Animations above that module.");
+		hint.setFont(hint.getFont().deriveFont(hint.getFont().getSize2D() - 1f));
+		hint.setEnabled(false);
+		c.gridx = 0;
+		c.gridwidth = 2;
+		p.add(hint, c);
+		c.gridwidth = 1;
 		return p;
 	}
 
