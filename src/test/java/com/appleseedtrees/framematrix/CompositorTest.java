@@ -183,6 +183,20 @@ public class CompositorTest
 	}
 
 	@Test
+	public void drawnBarStyleFollowsTheReading()
+	{
+		settings.setSource(Side.LEFT, Source.MEMORY);
+		settings.setStyle(Side.LEFT, Style.FIZZ);
+		for (int i = 0; i < 60; i++)
+		{
+			clock.millis += Compositor.TICK_MS;
+			compositor.tick();
+		}
+		double t = clock.millis / 1000.0;
+		assertArrayEquals(ExtraBars.render(Style.FIZZ, 0.4, t, Side.LEFT, Frame.HEIGHT), compositor.snapshot().left);
+	}
+
+	@Test
 	public void missingSensorShowsDashes()
 	{
 		settings.setSource(Side.LEFT, Source.FAN);

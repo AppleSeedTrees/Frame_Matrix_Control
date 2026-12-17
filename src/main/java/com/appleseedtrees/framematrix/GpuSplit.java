@@ -101,6 +101,12 @@ final class GpuSplit
 			case PLASMA:
 			case WAVES:
 				return AnimatedBar.render(style.animation(), card.fill, seconds, Side.LEFT, PANEL_ROWS);
+			case FIZZ:
+			case LIGHTNING:
+			case EQUALIZER:
+			case STARFIELD:
+			case VINE:
+				return ExtraBars.render(style, card.fill, seconds, Side.LEFT, PANEL_ROWS);
 			case FLAMES:
 				return FlameBar.render(card.fill, seconds, PANEL_ROWS);
 			case RAIN:
