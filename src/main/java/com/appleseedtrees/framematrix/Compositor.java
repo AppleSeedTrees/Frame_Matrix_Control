@@ -99,6 +99,11 @@ public final class Compositor implements FrameSink, AutoCloseable
 	private final Map<Side, AutoMode> unusual = new EnumMap<>(Side.class);
 	/** What auto mode is showing on each side, for the window. */
 	private final Map<Side, Metric> autoShowing = new java.util.concurrent.ConcurrentHashMap<>();
+	/** Animation play time: runs at the chosen speed, and changing the speed never makes it jump. */
+	private double playSeconds;
+	private long lastPlayTick = Long.MIN_VALUE;
+	/** The brightest a lock-screen animation gets, so a dark room stays dark. */
+	static final int LOCK_MAX = 150;
 
 	public Compositor(DisplayManager displays, Settings settings, SystemStats stats, Clock clock)
 	{
@@ -232,6 +237,13 @@ public final class Compositor implements FrameSink, AutoCloseable
 			nextCoreSample = nextCoreSample == Long.MIN_VALUE || now - nextCoreSample > CORE_SAMPLE_MS
 				? now + CORE_SAMPLE_MS : nextCoreSample + CORE_SAMPLE_MS;
 		}
+		if (lastPlayTick != Long.MIN_VALUE)
+		{
+			// A long gap (the computer slept) counts as one tick, so nothing races to catch up.
+			long dt = Math.max(0, Math.min(now - lastPlayTick, 1000));
+			playSeconds += dt / 1000.0 * settings.animationSpeed() / 100.0;
+		}
+		lastPlayTick = now;
 		byte[] left;
 		byte[] right;
 		if (now < identifyUntil)
@@ -251,9 +263,9 @@ public final class Compositor implements FrameSink, AutoCloseable
 			}
 			else if (lock.animates())
 			{
-				double seconds = animationSeconds();
-				left = LockScene.render(lock, seconds, Side.LEFT);
-				right = LockScene.render(lock, seconds, Side.RIGHT);
+				Animation animation = settings.lockAnimation();
+				left = dim(animation.render(playSeconds, Side.LEFT), LOCK_MAX);
+				right = dim(animation.render(playSeconds, Side.RIGHT), LOCK_MAX);
 			}
 			else
 			{
@@ -343,6 +355,8 @@ public final class Compositor implements FrameSink, AutoCloseable
 			case GPU_SPLIT:
 				return GpuSplit.render(settings.style(side), gpuCard(Metric.GPU_DISCRETE),
 					gpuCard(Metric.GPU_INTEGRATED), animationSeconds());
+			case ANIMATION:
+				return settings.animation(side).render(playSeconds, side);
 			case CLOCK:
 				return ClockFace.render(LocalTime.now(clock));
 			case OFF:
@@ -381,6 +395,17 @@ public final class Compositor implements FrameSink, AutoCloseable
 	private double animationSeconds()
 	{
 		return Math.round(clock.millis() / (double) TICK_MS) * TICK_MS / 1000.0;
+	}
+
+	/** Scale a picture's levels so its brightest possible pixel is {@code max}. */
+	static byte[] dim(byte[] img, int max)
+	{
+		byte[] out = new byte[img.length];
+		for (int i = 0; i < img.length; i++)
+		{
+			out[i] = (byte) Math.round((img[i] & 0xFF) * max / 255.0);
+		}
+		return out;
 	}
 
 	/** Eased bar fill for a metric, or 0 when this computer has no such sensor. */
