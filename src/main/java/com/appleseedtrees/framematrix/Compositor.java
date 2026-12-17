@@ -550,6 +550,13 @@ public final class Compositor implements FrameSink, AutoCloseable
 			case WAVES:
 				img = AnimatedBar.render(style.animation(), fill, seconds, side, rows);
 				break;
+			case FIZZ:
+			case LIGHTNING:
+			case EQUALIZER:
+			case STARFIELD:
+			case VINE:
+				img = ExtraBars.render(style, fill, seconds, side, rows);
+				break;
 			case FLAMES:
 				img = FlameBar.render(fill, seconds, rows);
 				break;
@@ -586,6 +593,11 @@ public final class Compositor implements FrameSink, AutoCloseable
 					case STRIPES:
 					case PLASMA:
 					case WAVES:
+					case FIZZ:
+					case LIGHTNING:
+					case EQUALIZER:
+					case STARFIELD:
+					case VINE:
 						BarLabel.peakRow(img, (int) Math.floor(AnimatedBar.top(peak, rows)));
 						break;
 					default:

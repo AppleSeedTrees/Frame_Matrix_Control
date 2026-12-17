@@ -12,7 +12,13 @@ public enum Style
 	CLOUDS("Clouds bar", Animation.CLOUDS),
 	STRIPES("Stripes bar", Animation.STRIPES),
 	PLASMA("Plasma bar", Animation.PLASMA),
-	WAVES("Waves bar", Animation.WAVES);
+	WAVES("Waves bar", Animation.WAVES),
+	/** Drawn bars with something alive inside them; see {@link ExtraBars}. */
+	FIZZ("Soda fizz bar"),
+	LIGHTNING("Lightning bar"),
+	EQUALIZER("Equalizer bar"),
+	STARFIELD("Starfield bar"),
+	VINE("Vine bar");
 
 	private final String label;
 	private final Animation animation;
