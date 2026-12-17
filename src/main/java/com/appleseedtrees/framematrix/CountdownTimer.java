@@ -163,6 +163,12 @@ public final class CountdownTimer
 		return Math.max(0, endsAt - clock.millis());
 	}
 
+	/** The length of the countdown, in ms. */
+	public synchronized long durationMs()
+	{
+		return durationMs;
+	}
+
 	/** Fraction of the time left, 1 at the start and 0 at the end. */
 	public synchronized double fractionLeft()
 	{

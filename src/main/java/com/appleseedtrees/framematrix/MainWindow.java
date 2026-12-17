@@ -673,6 +673,12 @@ final class MainWindow extends JFrame
 		p.add(row);
 
 		JPanel options = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
+		options.add(new JLabel("Countdown"));
+		JComboBox<TimerStyle> style = new JComboBox<>(TimerStyle.values());
+		style.setSelectedItem(settings.timerStyle());
+		style.setToolTipText("What drains from the top while the timer runs");
+		style.addActionListener(e -> settings.setTimerStyle((TimerStyle) style.getSelectedItem()));
+		options.add(style);
 		options.add(new JLabel("Ending"));
 		JComboBox<TimerEnding> ending = new JComboBox<>(TimerEnding.values());
 		ending.setSelectedItem(settings.timerEnding());

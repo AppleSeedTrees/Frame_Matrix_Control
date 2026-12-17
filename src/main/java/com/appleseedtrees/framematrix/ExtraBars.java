@@ -119,6 +119,12 @@ final class ExtraBars
 	/** Bubbles rise through the drink and pop at the surface. The fuller it is, the more it fizzes. */
 	static byte[] fizz(double fill, double seconds, int seed, int h)
 	{
+		return fizz(fill, seconds, seed, h, 2 + (int) Math.round(fill * 12));
+	}
+
+	/** Soda fizz with {@code bubbles} bubbles rising at once. */
+	static byte[] fizz(double fill, double seconds, int seed, int h, int bubbles)
+	{
 		byte[] img = new byte[Frame.PIXELS];
 		int cap = body(img, fill, h, 40);
 		if (cap >= h)
@@ -138,7 +144,6 @@ final class ExtraBars
 		{
 			return img;
 		}
-		int bubbles = 2 + (int) Math.round(fill * 12);
 		for (int b = 0; b < bubbles; b++)
 		{
 			double speed = 5 + 5 * Animations.hash(seed, b, 11);

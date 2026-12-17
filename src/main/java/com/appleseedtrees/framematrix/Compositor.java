@@ -391,8 +391,18 @@ public final class Compositor implements FrameSink, AutoCloseable
 			case RUNNING:
 			case PAUSED:
 				boolean paused = state == CountdownTimer.State.PAUSED;
-				return digitsSide ? TimerFace.digits(countdown.remainingMs(), paused)
-					: TimerFace.water(countdown.fractionLeft(), animationSeconds(), paused);
+				if (digitsSide)
+				{
+					return TimerFace.digits(countdown.remainingMs(), paused);
+				}
+				TimerStyle style = settings.timerStyle();
+				if (style == TimerStyle.WATER)
+				{
+					return TimerFace.water(countdown.fractionLeft(), animationSeconds(), paused);
+				}
+				double duration = countdown.durationMs() / 1000.0;
+				return TimerBars.countdown(style, countdown.fractionLeft(),
+					duration - countdown.remainingMs() / 1000.0, duration, paused, side);
 			case ENDING:
 				return TimerFace.ending(settings.timerEnding(), countdown.msSinceFinished(), side);
 			case DONE:

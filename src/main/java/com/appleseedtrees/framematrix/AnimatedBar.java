@@ -21,6 +21,15 @@ final class AnimatedBar
 	{
 	}
 
+	/**
+	 * The glow under the animation. The helix is thin lines on black, and a glow
+	 * behind it washes it out, so it plays on a dark background like the animation itself.
+	 */
+	static int floor(Animation animation)
+	{
+		return animation == Animation.HELIX ? 0 : FLOOR;
+	}
+
 	/** The bar's top as a fractional row in a panel of {@code rows} rows: rows - 1 when empty, HEADROOM when full. */
 	static double top(double fill, int rows)
 	{
@@ -40,6 +49,7 @@ final class AnimatedBar
 	{
 		int h = Math.max(2, Math.min(Frame.HEIGHT, rows));
 		byte[] art = animation.render(seconds, side);
+		int floor = floor(animation);
 		byte[] img = new byte[Frame.PIXELS];
 		double top = top(fill, h);
 		int capRow = (int) Math.floor(top);
@@ -51,7 +61,7 @@ final class AnimatedBar
 			int src = (int) Math.min(Frame.HEIGHT - 1, Math.round(y * (Frame.HEIGHT - 1) / (double) Math.max(1, h - 1)));
 			for (int x = 0; x < Frame.WIDTH; x++)
 			{
-				int v = Math.max(FLOOR, art[Frame.index(x, src)] & 0xFF);
+				int v = Math.max(floor, art[Frame.index(x, src)] & 0xFF);
 				img[Frame.index(x, y)] = (byte) v;
 			}
 		}
