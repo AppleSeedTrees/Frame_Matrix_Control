@@ -131,7 +131,10 @@ public final class Main
 		compositor.setCores(linux::coreLoads);
 		LockWatcher lock = new LockWatcher();
 		compositor.setLocked(lock::locked);
-		compositor.setLux(linux::lux);
+		boolean windows = System.getProperty("os.name", "").toLowerCase().contains("win");
+		WindowsLight windowsLight = new WindowsLight();
+		java.util.function.DoubleSupplier lux = windows ? windowsLight::lux : linux::lux;
+		compositor.setLux(lux);
 		compositor.setXpDrops(game::lastDrop);
 		MainWindow[] window = new MainWindow[1];
 		boolean gui = !GraphicsEnvironment.isHeadless();
@@ -163,6 +166,10 @@ public final class Main
 		gpus.start();
 		linux.start();
 		lock.start();
+		if (windows)
+		{
+			windowsLight.start();
+		}
 		game.start();
 		compositor.start();
 		server.start();
@@ -172,7 +179,7 @@ public final class Main
 			{
 				FlatDarkLaf.setup();
 				window[0] = new MainWindow(compositor, displays, settings, game::status,
-					() -> lightStatus(linux.lux(), lock), library, () -> System.exit(0));
+					() -> lightStatus(lux.getAsDouble(), lock), library, () -> System.exit(0));
 				if (!background)
 				{
 					window[0].showWindow();
@@ -188,6 +195,7 @@ public final class Main
 			stats.close();
 			linux.close();
 			lock.close();
+			windowsLight.close();
 			gpus.close();
 			game.close();
 			server.close();

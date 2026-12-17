@@ -16,7 +16,12 @@ import java.util.function.Function;
  * {@code org.freedesktop.ScreenSaver} over D-Bus. Both are read-only queries
  * that come with the system, so nothing extra is installed.
  *
- * <p>On Windows, or when neither answers, the screen counts as unlocked.
+ * <p>On Windows it looks for the lock screen itself: Windows runs
+ * {@code LogonUI.exe} only while the lock or sign-in screen shows, and
+ * {@code tasklist}, which comes with Windows, lists it without needing
+ * administrator rights.
+ *
+ * <p>When nothing answers, the screen counts as unlocked.
  */
 public final class LockWatcher implements AutoCloseable
 {
@@ -26,6 +31,7 @@ public final class LockWatcher implements AutoCloseable
 	/** Runs a command and returns what it printed, or null when it failed. Tests pass their own. */
 	private final Function<List<String>, String> runner;
 	private final String sessionId;
+	private final boolean windows;
 	private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(r ->
 	{
 		Thread t = new Thread(r, "lock-watch");
@@ -38,22 +44,24 @@ public final class LockWatcher implements AutoCloseable
 
 	public LockWatcher()
 	{
-		this(LockWatcher::run, System.getenv("XDG_SESSION_ID"));
+		this(LockWatcher::run, System.getenv("XDG_SESSION_ID"),
+			System.getProperty("os.name", "").toLowerCase().contains("win"));
 	}
 
 	LockWatcher(Function<List<String>, String> runner, String sessionId)
 	{
+		this(runner, sessionId, false);
+	}
+
+	LockWatcher(Function<List<String>, String> runner, String sessionId, boolean windows)
+	{
 		this.runner = runner;
 		this.sessionId = sessionId == null || sessionId.isBlank() ? "auto" : sessionId.trim();
+		this.windows = windows;
 	}
 
 	public void start()
 	{
-		if (System.getProperty("os.name", "").toLowerCase().contains("win"))
-		{
-			how = "not available on Windows";
-			return;
-		}
 		timer.scheduleWithFixedDelay(this::poll, 0, POLL_MS, TimeUnit.MILLISECONDS);
 	}
 
@@ -76,6 +84,11 @@ public final class LockWatcher implements AutoCloseable
 	/** Ask once. Package-private for tests. */
 	void poll()
 	{
+		if (windows)
+		{
+			pollWindows();
+			return;
+		}
 		String hint = runner.apply(List.of("loginctl", "show-session", sessionId, "-p", "LockedHint", "--value"));
 		if (hint != null && (hint.trim().equals("yes") || hint.trim().equals("no")))
 		{
@@ -93,6 +106,20 @@ public final class LockWatcher implements AutoCloseable
 		}
 		locked = false;
 		how = "no lock information on this system";
+	}
+
+	/** Windows: the screen is locked while LogonUI.exe runs. */
+	private void pollWindows()
+	{
+		String list = runner.apply(List.of("tasklist", "/FI", "IMAGENAME eq LogonUI.exe", "/FO", "CSV", "/NH"));
+		if (list == null)
+		{
+			locked = false;
+			how = "no lock information on this system";
+			return;
+		}
+		locked = list.toLowerCase(java.util.Locale.ROOT).contains("\"logonui.exe\"");
+		how = "from the Windows lock screen";
 	}
 
 	private static String run(List<String> command)
