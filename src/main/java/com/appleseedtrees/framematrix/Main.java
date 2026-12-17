@@ -127,6 +127,10 @@ public final class Main
 		Compositor compositor = new Compositor(displays, settings, readings, Clock.systemDefaultZone());
 		compositor.setBattery(linux::dischargingPercent);
 		compositor.setCores(linux::coreLoads);
+		LockWatcher lock = new LockWatcher();
+		compositor.setLocked(lock::locked);
+		compositor.setLux(linux::lux);
+		compositor.setXpDrops(game::lastDrop);
 		MainWindow[] window = new MainWindow[1];
 		boolean gui = !GraphicsEnvironment.isHeadless();
 		Runnable show = () -> SwingUtilities.invokeLater(() ->
@@ -156,6 +160,7 @@ public final class Main
 		stats.start();
 		gpus.start();
 		linux.start();
+		lock.start();
 		game.start();
 		compositor.start();
 		server.start();
@@ -164,7 +169,8 @@ public final class Main
 			SwingUtilities.invokeLater(() ->
 			{
 				FlatDarkLaf.setup();
-				window[0] = new MainWindow(compositor, displays, settings, game::status, () -> System.exit(0));
+				window[0] = new MainWindow(compositor, displays, settings, game::status,
+					() -> lightStatus(linux.lux(), lock), () -> System.exit(0));
 				if (!background)
 				{
 					window[0].showWindow();
@@ -179,6 +185,7 @@ public final class Main
 			compositor.close();
 			stats.close();
 			linux.close();
+			lock.close();
 			gpus.close();
 			game.close();
 			server.close();
@@ -186,6 +193,14 @@ public final class Main
 			done.countDown();
 		}));
 		done.await();
+	}
+
+	/** The line under the room light box: what the sensor reads, and whether locking is seen. */
+	static String lightStatus(double lux, LockWatcher lock)
+	{
+		String light = lux < 0 ? "No light sensor found" : "Room light " + Math.round(lux) + " lux";
+		return lock.seen() || lock.how().startsWith("not checked") ? light
+			: light + " · can't tell when the screen locks";
 	}
 
 	/** Another copy is running: ask it to show its window. True if it answered. */

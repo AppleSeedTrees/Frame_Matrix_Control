@@ -69,6 +69,8 @@ public final class LinuxStats implements SystemStats, AutoCloseable
 	private long[] lastBusy = new long[0];
 	private long[] lastTotal = new long[0];
 	private volatile double[] coreLoads = new double[0];
+	/** Room light from the ambient light sensor, in lux, or -1 with no sensor. */
+	private volatile double lux = -1;
 	private final Scales.Network down = new Scales.Network();
 	private final Scales.Network up = new Scales.Network();
 	private final Scales.Disk disk = new Scales.Disk();
@@ -146,6 +148,12 @@ public final class LinuxStats implements SystemStats, AutoCloseable
 		return coreLoads.clone();
 	}
 
+	/** Room light in lux from the ambient light sensor, or -1 where there is none. */
+	public double lux()
+	{
+		return lux;
+	}
+
 	/** Take every reading once. Package-private for tests. */
 	synchronized void poll()
 	{
@@ -158,6 +166,7 @@ public final class LinuxStats implements SystemStats, AutoCloseable
 		disk(next, now, dt);
 		cpuClock(next);
 		cores();
+		lux = ambientLight();
 		lastAt = now;
 		readings = next;
 	}
@@ -443,6 +452,67 @@ public final class LinuxStats implements SystemStats, AutoCloseable
 		lastBusy = busy;
 		lastTotal = total;
 		coreLoads = comparable ? loads : new double[0];
+	}
+
+	// ---- ambient light -----------------------------------------------------------
+
+	/**
+	 * The first illuminance sensor under {@code /sys/bus/iio/devices}: its
+	 * {@code in_illuminance_input} in lux, or {@code in_illuminance_raw} with its
+	 * offset and scale. The Framework 16's sensor sits above the screen.
+	 */
+	private double ambientLight()
+	{
+		Path devices = sys.resolve("bus/iio/devices");
+		if (!Files.isDirectory(devices))
+		{
+			return -1;
+		}
+		List<Path> found = new ArrayList<>();
+		// Linux names them iio:device0 and so on; any entry without an
+		// illuminance file (such as a trigger) is skipped below.
+		try (DirectoryStream<Path> dirs = Files.newDirectoryStream(devices))
+		{
+			dirs.forEach(found::add);
+		}
+		catch (IOException | RuntimeException e)
+		{
+			return -1;
+		}
+		found.sort(null);
+		for (Path dev : found)
+		{
+			double input = decimal(dev.resolve("in_illuminance_input"));
+			if (input >= 0)
+			{
+				return input;
+			}
+			double raw = decimal(dev.resolve("in_illuminance_raw"));
+			if (raw >= 0)
+			{
+				double scale = decimal(dev.resolve("in_illuminance_scale"));
+				double offset = decimal(dev.resolve("in_illuminance_offset"));
+				return Math.max(0, (raw + Math.max(0, offset)) * (scale > 0 ? scale : 1));
+			}
+		}
+		return -1;
+	}
+
+	private double decimal(Path file)
+	{
+		String s = text(file);
+		if (s == null)
+		{
+			return -1;
+		}
+		try
+		{
+			return Double.parseDouble(s);
+		}
+		catch (NumberFormatException e)
+		{
+			return -1;
+		}
 	}
 
 	// ---- CPU clock -------------------------------------------------------------

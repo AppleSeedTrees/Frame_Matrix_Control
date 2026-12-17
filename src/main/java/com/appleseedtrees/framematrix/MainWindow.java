@@ -44,6 +44,8 @@ final class MainWindow extends JFrame
 	private boolean shownOnce;
 	private final java.util.function.Supplier<String> gameStatus;
 	private final JLabel gameLabel = new JLabel(" ");
+	private final java.util.function.Supplier<String> lightStatus;
+	private final JLabel lightLabel = new JLabel(" ");
 	private final JLabel timerStatus = new JLabel(" ");
 	private final JButton timerPause = new JButton("Pause");
 	private final JButton timerCancel = new JButton("Cancel");
@@ -51,8 +53,16 @@ final class MainWindow extends JFrame
 	MainWindow(Compositor compositor, DisplayManager displays, Settings settings,
 		java.util.function.Supplier<String> gameStatus, Runnable quit)
 	{
+		this(compositor, displays, settings, gameStatus, () -> " ", quit);
+	}
+
+	MainWindow(Compositor compositor, DisplayManager displays, Settings settings,
+		java.util.function.Supplier<String> gameStatus, java.util.function.Supplier<String> lightStatus,
+		Runnable quit)
+	{
 		super("Frame Matrix Control");
 		this.gameStatus = gameStatus;
+		this.lightStatus = lightStatus;
 		this.compositor = compositor;
 		this.displays = displays;
 		this.settings = settings;
@@ -157,9 +167,11 @@ final class MainWindow extends JFrame
 		{
 			Source chosen = settings.source(side);
 			cards.show(options, chosen == Source.COMPACT ? "compact" : "style");
-			style.setEnabled(chosen.metric() != null || chosen == Source.GPU_SPLIT);
+			boolean auto = chosen == Source.AUTO_ROTATE || chosen == Source.AUTO_UNUSUAL;
+			style.setEnabled(chosen.metric() != null || chosen == Source.GPU_SPLIT || auto);
+			// Auto mode always shows the icon, since the reading changes under you.
 			icon.setEnabled(chosen.metric() != null);
-			peakLine.setEnabled(chosen.metric() != null && settings.style(side) != Style.WATERFALL);
+			peakLine.setEnabled((chosen.metric() != null || auto) && settings.style(side) != Style.WATERFALL);
 		};
 		style.addActionListener(e -> showOptions.run());
 		picker.addActionListener(e ->
@@ -258,6 +270,33 @@ final class MainWindow extends JFrame
 
 		addRow(p, c, new JLabel("Battery saver"), batteryControls());
 
+		JComboBox<LockAction> lock = new JComboBox<>(LockAction.values());
+		lock.setSelectedItem(settings.lockAction());
+		lock.setToolTipText("What the modules do while the screen is locked: stay as they are, turn off, or play a slow, dim animation");
+		lock.addActionListener(e -> settings.setLockAction((LockAction) lock.getSelectedItem()));
+		JPanel lockRow = new JPanel(new BorderLayout(8, 0));
+		lockRow.add(lock, BorderLayout.WEST);
+		addRow(p, c, new JLabel("Screen locked"), lockRow);
+
+		javax.swing.JCheckBox light = new javax.swing.JCheckBox("Follow room light", settings.followLight());
+		light.setToolTipText("Dim the modules in a dark room, using the light sensor above the screen. Brightness stays the most they get.");
+		light.addActionListener(e -> settings.setFollowLight(light.isSelected()));
+		JPanel lightRow = new JPanel(new BorderLayout(8, 0));
+		lightRow.add(light, BorderLayout.WEST);
+		lightLabel.setFont(lightLabel.getFont().deriveFont(lightLabel.getFont().getSize2D() - 1f));
+		lightRow.add(lightLabel, BorderLayout.CENTER);
+		addRow(p, c, new JLabel("Light"), lightRow);
+
+		javax.swing.JSpinner autoSeconds = new javax.swing.JSpinner(
+			new javax.swing.SpinnerNumberModel(settings.autoSeconds(), 3, 120, 1));
+		autoSeconds.setToolTipText("How long each reading shows when a side is set to \"Auto: rotate readings\"");
+		autoSeconds.addChangeListener(e -> settings.setAutoSeconds((Integer) autoSeconds.getValue()));
+		JPanel autoRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
+		autoRow.add(new JLabel("Rotate every"));
+		autoRow.add(autoSeconds);
+		autoRow.add(new JLabel("seconds"));
+		addRow(p, c, new JLabel("Auto"), autoRow);
+
 		// RuneLite readings come from the ESP32 XP Tracker plugin's local web server.
 		javax.swing.JSpinner port = new javax.swing.JSpinner(
 			new javax.swing.SpinnerNumberModel(settings.gamePort(), 1, 65535, 1));
@@ -269,6 +308,21 @@ final class MainWindow extends JFrame
 		gameLabel.setFont(gameLabel.getFont().deriveFont(gameLabel.getFont().getSize2D() - 1f));
 		portRow.add(gameLabel, BorderLayout.CENTER);
 		addRow(p, c, new JLabel("RuneLite port"), portRow);
+
+		javax.swing.JCheckBox drops = new javax.swing.JCheckBox("XP drops", settings.xpDrops());
+		drops.setToolTipText("When XP comes in, flash and show the amount rising on the side that shows a RuneLite reading (the right side if neither does)");
+		drops.addActionListener(e -> settings.setXpDrops(drops.isSelected()));
+		javax.swing.JSpinner warn = new javax.swing.JSpinner(
+			new javax.swing.SpinnerNumberModel(settings.warnPercent(), 0, 90, 5));
+		warn.setToolTipText("Pulse the edge of both modules while Hitpoints or Prayer is below this percent. 0 turns it off.");
+		warn.addChangeListener(e -> settings.setWarnPercent((Integer) warn.getValue()));
+		JPanel extras = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
+		extras.add(drops);
+		extras.add(Box.createHorizontalStrut(8));
+		extras.add(new JLabel("Warn below"));
+		extras.add(warn);
+		extras.add(new JLabel("% HP or Prayer"));
+		addRow(p, c, new JLabel("RuneLite"), extras);
 		return p;
 	}
 
@@ -405,6 +459,11 @@ final class MainWindow extends JFrame
 				Metric down = source == Source.MIRROR_NETWORK ? Metric.NETWORK_DOWN : Metric.DISK_READ;
 				text = compositor.reading(up).text + "  |  " + compositor.reading(down).text;
 			}
+			else if (source == Source.AUTO_ROTATE || source == Source.AUTO_UNUSUAL)
+			{
+				Metric shown = compositor.autoShowing(side);
+				text = shown == null ? " " : "Auto: " + shown.brief(compositor.reading(shown));
+			}
 			else if (source == Source.CORES)
 			{
 				text = compositor.coresText();
@@ -418,6 +477,7 @@ final class MainWindow extends JFrame
 			readingLabels.get(side).setText(text);
 		}
 		gameLabel.setText(gameStatus.get());
+		lightLabel.setText(lightStatus.get());
 		CountdownTimer timer = compositor.countdown();
 		CountdownTimer.State state = timer.state();
 		timerStatus.setText(timer.describe());
