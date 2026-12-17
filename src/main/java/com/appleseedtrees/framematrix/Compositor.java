@@ -367,7 +367,7 @@ public final class Compositor implements FrameSink, AutoCloseable
 				return MirrorBars.render(mirrorFill(Metric.DISK_WRITE), mirrorFill(Metric.DISK_READ));
 			case GPU_SPLIT:
 				return GpuSplit.render(settings.style(side), gpuCard(Metric.GPU_DISCRETE),
-					gpuCard(Metric.GPU_INTEGRATED), animationSeconds());
+					gpuCard(Metric.GPU_INTEGRATED), animationSeconds(), playSeconds);
 			case ANIMATION:
 				Playable animation = library.resolve(settings.animationKey(side));
 				return animation == null ? null : animation.render(playSeconds, side);
@@ -406,6 +406,16 @@ public final class Compositor implements FrameSink, AutoCloseable
 	 * Animation time, snapped to the nearest tick, so a timer that runs a little
 	 * early or late never skips or repeats a step (rain falls one row per tick).
 	 */
+	/**
+	 * Time the animations have played, from 0 when the app started. The animated
+	 * and drawn bars use this rather than the clock: their noise and random picks
+	 * need small numbers, and the clock's billions of seconds break them.
+	 */
+	double playSeconds()
+	{
+		return playSeconds;
+	}
+
 	private double animationSeconds()
 	{
 		return Math.round(clock.millis() / (double) TICK_MS) * TICK_MS / 1000.0;
@@ -548,14 +558,14 @@ public final class Compositor implements FrameSink, AutoCloseable
 			case STRIPES:
 			case PLASMA:
 			case WAVES:
-				img = AnimatedBar.render(style.animation(), fill, seconds, side, rows);
+				img = AnimatedBar.render(style.animation(), fill, playSeconds, side, rows);
 				break;
 			case FIZZ:
 			case LIGHTNING:
 			case EQUALIZER:
 			case STARFIELD:
 			case VINE:
-				img = ExtraBars.render(style, fill, seconds, side, rows);
+				img = ExtraBars.render(style, fill, playSeconds, side, rows);
 				break;
 			case FLAMES:
 				img = FlameBar.render(fill, seconds, rows);

@@ -71,7 +71,7 @@ public class ExtraBarsTest
 					{
 						assertTrue(style.name() + " " + fill + " t " + t + " row " + y, rowDark(img, y));
 					}
-					assertFalse(style.name(), rowDark(img, Frame.HEIGHT - 1));
+					assertFalse(style.name(), rowDark(img, cap(fill)));
 				}
 			}
 		}
@@ -211,6 +211,75 @@ public class ExtraBarsTest
 					}
 				}
 			}
+		}
+	}
+
+	@Test
+	public void starfieldAndVineHaveNoBackground()
+	{
+		for (Style style : new Style[] {Style.STARFIELD, Style.VINE})
+		{
+			for (double t = 0; t < 30; t += 1.7)
+			{
+				byte[] img = ExtraBars.render(style, 0.7, t, Side.LEFT, Frame.HEIGHT);
+				int dark = 0;
+				int inside = 0;
+				for (int y = cap(0.7) + 1; y < Frame.HEIGHT; y++)
+				{
+					for (int x = 0; x < Frame.WIDTH; x++)
+					{
+						inside++;
+						if (at(img, x, y) == 0)
+						{
+							dark++;
+						}
+					}
+				}
+				assertTrue(style.name() + " " + dark + " of " + inside, dark > inside * 6 / 10);
+			}
+		}
+	}
+
+	@Test
+	public void starsShimmerSlowly()
+	{
+		for (int i = 0; i < ExtraBars.STARS; i++)
+		{
+			for (double t = 0; t < 120; t += 0.1)
+			{
+				int[] now = ExtraBars.star(i, t, 31, Frame.HEIGHT);
+				int[] next = ExtraBars.star(i, t + 0.1, 31, Frame.HEIGHT);
+				if (now[0] == next[0] && now[1] == next[1])
+				{
+					assertTrue("star " + i + " t " + t, Math.abs(now[2] - next[2]) <= 20);
+				}
+				else
+				{
+					// It only moves once it has faded out.
+					assertTrue("star " + i + " t " + t, now[2] <= 15);
+				}
+			}
+		}
+	}
+
+	@Test
+	public void eachStarIsReplacedNowAndThen()
+	{
+		for (int i = 0; i < ExtraBars.STARS; i++)
+		{
+			int[] first = ExtraBars.star(i, 0, 31, Frame.HEIGHT);
+			int moves = 0;
+			int[] last = first;
+			for (double t = 1; t < 200; t += 1)
+			{
+				int[] now = ExtraBars.star(i, t, 31, Frame.HEIGHT);
+				if (now[0] != last[0] || now[1] != last[1])
+				{
+					moves++;
+				}
+				last = now;
+			}
+			assertTrue("star " + i + " moved " + moves, moves >= 1 && moves <= 6);
 		}
 	}
 }

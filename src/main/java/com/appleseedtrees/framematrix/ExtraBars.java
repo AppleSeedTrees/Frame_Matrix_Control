@@ -282,42 +282,67 @@ final class ExtraBars
 		return img;
 	}
 
-	/** Stars twinkle inside the bar and drift slowly down, with a shooting star now and then. */
+	/** How many stars a full module holds. */
+	static final int STARS = 26;
+	/** Seconds a star takes to fade in, and to fade out. */
+	static final double STAR_FADE = 4;
+
+	/** How long star i lives before it fades out and a new one appears somewhere else. */
+	static double starLife(int i, int seed)
+	{
+		return 40 + 40 * Animations.hash(seed, i, 47);
+	}
+
+	/**
+	 * Star i at time t: {x, y, level}. Each star stays put for its life, shimmering
+	 * slowly brighter and dimmer, then fades out while its next one fades in elsewhere.
+	 */
+	static int[] star(int i, double t, int seed, int h)
+	{
+		double life = starLife(i, seed);
+		double age = t + life * Animations.hash(seed, i, 48);
+		long generation = (long) Math.floor(age / life);
+		double into = age - generation * life;
+		int key = i * 7919 + (int) generation;
+		int x = (int) (Animations.hash(seed, key, 41) * Frame.WIDTH);
+		int y = (int) (Animations.hash(seed, key, 42) * h);
+		// A slow shimmer: a full swing takes 5 to 11 seconds.
+		double rate = 6.283 / (5 + 6 * Animations.hash(seed, key, 43));
+		double phase = 6.283 * Animations.hash(seed, key, 44);
+		double shimmer = 0.5 + 0.5 * Math.sin(t * rate + phase);
+		double fade = Math.min(1, Math.min(into, life - into) / STAR_FADE);
+		int level = (int) Math.round((50 + 205 * shimmer) * Math.max(0, fade));
+		return new int[] {x, y, level};
+	}
+
+	/** Still stars shimmer in the dark inside the bar, one now and then fading out as a new one appears, with a rare shooting star. */
 	static byte[] starfield(double fill, double seconds, int seed, int h)
 	{
 		byte[] img = new byte[Frame.PIXELS];
-		int cap = body(img, fill, h, FLOOR);
-		if (cap >= h)
+		if (fill <= 0)
 		{
 			return img;
 		}
+		int cap = (int) Math.floor(AnimatedBar.top(fill, h));
 		capLine(img, fill, cap, h, 230);
-		int drift = (int) Math.floor(seconds * 0.6);
-		for (int y = cap + 1; y < h; y++)
+		for (int i = 0; i < STARS; i++)
 		{
-			int sky = y - drift;
-			for (int x = 0; x < Frame.WIDTH; x++)
+			int[] s = star(i, seconds, seed, h);
+			if (s[1] > cap)
 			{
-				if (Animations.hash(seed + x, sky, 41) < 0.13)
-				{
-					double rate = 1.5 + 3 * Animations.hash(seed + x, sky, 42);
-					double phase = 6.283 * Animations.hash(seed + x, sky, 43);
-					double twinkle = Math.pow(Math.max(0, Math.sin(seconds * rate + phase)), 3);
-					set(img, x, y, h, 60 + (int) Math.round(195 * twinkle));
-				}
+				set(img, s[0], s[1], h, s[2]);
 			}
 		}
-		// One chance at a shooting star every 3 seconds, crossing the bar in under a second.
-		final double period = 3;
+		// Now and then a shooting star crosses the bar in under a second.
+		final double period = 6;
 		long slot = (long) Math.floor(seconds / period);
 		double into = seconds - slot * period;
-		if (Animations.hash(seed, (int) slot, 44) < 0.6 && into < 0.8 && h - cap > 4)
+		if (Animations.hash(seed, (int) slot, 45) < 0.5 && into < 0.8 && h - cap > 4)
 		{
 			double along = into / 0.8;
-			int startY = cap + 1 + (int) (Animations.hash(seed, (int) slot, 45) * Math.max(1, (h - cap) / 2));
-			boolean leftToRight = Animations.hash(seed, (int) slot, 46) < 0.5;
-			int travel = Frame.WIDTH + 3;
-			int head = (int) Math.floor(along * travel);
+			int startY = cap + 1 + (int) (Animations.hash(seed, (int) slot, 46) * Math.max(1, (h - cap) / 2));
+			boolean leftToRight = Animations.hash(seed, (int) slot, 49) < 0.5;
+			int head = (int) Math.floor(along * (Frame.WIDTH + 3));
 			for (int tail = 0; tail < 3; tail++)
 			{
 				int step = head - tail;
@@ -342,11 +367,12 @@ final class ExtraBars
 	static byte[] vine(double fill, double seconds, int seed, int h)
 	{
 		byte[] img = new byte[Frame.PIXELS];
-		int cap = body(img, fill, h, FLOOR);
-		if (cap >= h)
+		if (fill <= 0)
 		{
 			return img;
 		}
+		// No glow behind the vine: the bud at its tip marks the level.
+		int cap = (int) Math.floor(AnimatedBar.top(fill, h));
 		for (int y = h - 1; y > cap; y--)
 		{
 			int x = stem(y, seed);

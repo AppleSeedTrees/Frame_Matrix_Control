@@ -28,8 +28,8 @@ An open-source desktop app for the Framework Laptop 16 LED Matrix modules. It sh
   - **Soda fizz bar:** a glass of soda filled to the reading. Bubbles rise from the bottom and pop on the foam at the top, and the fuller it is, the more it fizzes.
   - **Lightning bar:** a jagged bolt crackles from the bottom up to the reading five times a second, and the bar glows after each strike. Above 25 % it starts to fork, and it forks more the higher the reading.
   - **Equalizer bar:** nine columns bounce like a stereo's meter, each with a peak dot that falls back. The columns always average out to the reading, and a dim line across marks the reading itself.
-  - **Starfield bar:** stars twinkle inside the bar and drift slowly down, with a shooting star crossing now and then.
-  - **Vine bar:** a vine climbs to the reading with leaves swaying along it. The bud at its tip marks the level and opens into a flower above 80 %.
+  - **Starfield bar:** still stars in the dark under a line at the reading. Each one shimmers slowly brighter and dimmer, and now and then one fades out as a new one appears somewhere else. A shooting star crosses now and then.
+  - **Vine bar:** a vine climbs to the reading against a dark background, with leaves swaying along it. The bud at its tip marks the level and opens into a flower above 80 %.
 - Under the style, two boxes for any single reading:
   - **Icon** puts a small picture of the reading at the top of the module (a chip for CPU, a thermometer, a fan, arrows for network, a battery, a lightning bolt for watts, a heart for Hitpoints, D and I for the GPUs, and a small D beside the dGPU's memory, temperature and power), so you can tell what a bar is without the window. The bar is drawn a little shorter under it.
   - **Peak line** draws a dim line at the highest value of the last 30 seconds, so a short spike stays visible after it passes. On the dashboard it lights the peak's segment dimly. The waterfall already shows its history, so it has no peak line.
