@@ -1,0 +1,19 @@
+pkgbase = frame-matrix-control-bin
+	pkgdesc = Drives the Framework 16 LED Matrix modules: PC readings, OSRS stats, a timer and animations
+	pkgver = 0.9.0
+	pkgrel = 1
+	url = https://github.com/AppleSeedTrees/Frame_Matrix_Control
+	arch = any
+	license = MIT
+	depends = java-runtime>=21
+	depends = hicolor-icon-theme
+	optdepends = systemd: start in the background at log-in with the user service
+	provides = frame-matrix-control
+	conflicts = frame-matrix-control
+	noextract = frame-matrix-control-0.9.0-all.jar
+	source = frame-matrix-control-0.9.0-all.jar::https://github.com/AppleSeedTrees/Frame_Matrix_Control/releases/download/v0.9.0/frame-matrix-control-0.9.0-all.jar
+	source = frame-matrix-control-0.9.0.tar.gz::https://github.com/AppleSeedTrees/Frame_Matrix_Control/archive/refs/tags/v0.9.0.tar.gz
+	sha256sums = SKIP
+	sha256sums = SKIP
+
+pkgname = frame-matrix-control-bin
