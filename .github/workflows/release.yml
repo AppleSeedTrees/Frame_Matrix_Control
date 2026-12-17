@@ -1,0 +1,153 @@
+name: Release
+
+# Builds the installers. Pushing a tag such as v0.9.0 builds them for that
+# version and attaches them to a GitHub Release. A pull request that changes
+# this file or the packaging folder builds them too, as a check, without
+# releasing anything.
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'packaging/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Version
+        id: version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME#v}"; else v="$(sed -n 's/^appVersion=//p' gradle.properties)"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Build the jar
+        run: ./gradlew fatJar -PappVersion=${{ steps.version.outputs.version }} --no-daemon
+      - name: Install packaging tools
+        run: sudo apt-get update && sudo apt-get install -y fakeroot rpm
+      - name: Build .deb and .rpm
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p staging/input staging/dist out
+          cp build/libs/frame-matrix-control-$VERSION-all.jar staging/input/
+          cp dist/70-frame-matrix-control.rules staging/dist/
+          for type in deb rpm; do
+            jpackage --type $type \
+              --name frame-matrix-control \
+              --app-version "$VERSION" \
+              --vendor "AppleSeedTrees" \
+              --description "Drives the Framework 16 LED Matrix modules: PC readings, OSRS, timer and animations" \
+              --input staging/input \
+              --main-jar frame-matrix-control-$VERSION-all.jar \
+              --java-options "--enable-native-access=ALL-UNNAMED" \
+              --app-content staging/dist \
+              --icon packaging/icons/frame-matrix-control.png \
+              --linux-package-name frame-matrix-control \
+              --linux-shortcut \
+              --linux-menu-group Utility \
+              --linux-app-category utils \
+              --license-file LICENSE \
+              --dest out
+          done
+          cp build/libs/frame-matrix-control-$VERSION-all.jar out/
+          ls -la out
+          dpkg -c out/*.deb | grep -v lib/runtime/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: out/*
+
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Version
+        id: version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME#v}"; else v="$(sed -n 's/^appVersion=//p' gradle.properties | tr -d '\r')"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Build the jar
+        run: ./gradlew fatJar -PappVersion=${{ steps.version.outputs.version }} --no-daemon
+      - name: Find WiX
+        shell: pwsh
+        run: |
+          # jpackage on Java 21 builds .msi files with WiX Toolset 3.
+          if (-not (Get-Command candle.exe -ErrorAction SilentlyContinue)) {
+            $wix = Get-ChildItem 'C:\Program Files (x86)' -Directory -Filter 'WiX Toolset v3*' | Select-Object -First 1
+            if (-not $wix) { choco install wixtoolset --no-progress -y; $wix = Get-ChildItem 'C:\Program Files (x86)' -Directory -Filter 'WiX Toolset v3*' | Select-Object -First 1 }
+            "$($wix.FullName)\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          }
+      - name: Build the installer
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          New-Item -ItemType Directory -Force staging\input, out | Out-Null
+          Copy-Item "build\libs\frame-matrix-control-$env:VERSION-all.jar" staging\input\
+          jpackage --type msi `
+            --name "Frame Matrix Control" `
+            --app-version "$env:VERSION" `
+            --vendor "AppleSeedTrees" `
+            --description "Drives the Framework 16 LED Matrix modules" `
+            --input staging\input `
+            --main-jar "frame-matrix-control-$env:VERSION-all.jar" `
+            --java-options "--enable-native-access=ALL-UNNAMED" `
+            --icon packaging\icons\frame-matrix-control.ico `
+            --win-menu `
+            --win-menu-group "Frame Matrix Control" `
+            --win-shortcut `
+            --win-per-user-install `
+            --win-dir-chooser `
+            --win-upgrade-uuid 6f1c2a4e-3b9d-4c7a-9e51-8d2f0b6a7c34 `
+            --license-file LICENSE `
+            --dest out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem out\*.msi | Rename-Item -NewName { "frame-matrix-control-$env:VERSION-windows.msi" }
+          Get-ChildItem out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: out/*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - name: Checksums
+        working-directory: files
+        run: sha256sum * > SHA256SUMS && cat SHA256SUMS
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # If the release was already made on GitHub's page, add the files to it.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" files/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" files/* --title "Frame Matrix Control ${GITHUB_REF_NAME#v}" --generate-notes
+          fi
