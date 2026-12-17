@@ -6,7 +6,7 @@ package com.appleseedtrees.framematrix;
  * the screen lock draws them dimmer. The two modules move together but not in
  * lockstep, so a pair looks alive rather than mirrored.
  */
-public enum Animation
+public enum Animation implements Playable
 {
 	BREATHING("Breathing"),
 	WAVES("Waves"),
@@ -37,6 +37,7 @@ public enum Animation
 	}
 
 	/** One frame, levels 0..255. */
+	@Override
 	public byte[] render(double seconds, Side side)
 	{
 		return Animations.render(this, seconds, side);

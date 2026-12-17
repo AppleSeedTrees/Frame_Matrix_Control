@@ -48,8 +48,9 @@ public final class Settings
 	/** What the modules do while the screen is locked. */
 	private LockAction lockAction = LockAction.KEEP;
 	/** The animation the screen lock plays, and the one each side plays when it shows "Animations". */
-	private Animation lockAnimation = Animation.BREATHING;
-	private final Map<Side, Animation> animations = new EnumMap<>(Side.class);
+	/** Saved as a key: a built-in animation's name, or "custom:" and the name of one the user drew. */
+	private String lockAnimation = key(Animation.BREATHING);
+	private final Map<Side, String> animations = new EnumMap<>(Side.class);
 	/** How fast every animation plays, as a percent of normal. */
 	public static final int DEFAULT_ANIMATION_SPEED = 100;
 	public static final int MIN_ANIMATION_SPEED = 25;
@@ -90,7 +91,7 @@ public final class Settings
 			icons.put(side, "true".equalsIgnoreCase(p.getProperty(side.label() + ".icon", "false").trim()));
 			peakLines.put(side, "true".equalsIgnoreCase(p.getProperty(side.label() + ".peak", "false").trim()));
 			compact.put(side, parseCompact(p.getProperty(side.label() + ".compact"), side));
-			animations.put(side, Animation.parse(p.getProperty(side.label() + ".animation"),
+			animations.put(side, animationKey(p.getProperty(side.label() + ".animation"),
 				side == Side.LEFT ? Animation.WAVES : Animation.RAIN));
 		}
 		try
@@ -133,7 +134,7 @@ public final class Settings
 		// Older settings named the animation as the lock action; Fractal has gone, so it becomes Waves.
 		Animation oldLock = "fractal".equalsIgnoreCase(lockValue == null ? "" : lockValue.trim())
 			? Animation.WAVES : Animation.parse(lockValue, Animation.BREATHING);
-		lockAnimation = Animation.parse(p.getProperty("lock.animation"), oldLock);
+		lockAnimation = animationKey(p.getProperty("lock.animation"), oldLock);
 		animationSpeed = clamp(intProperty(p, "animation.speed", DEFAULT_ANIMATION_SPEED),
 			MIN_ANIMATION_SPEED, MAX_ANIMATION_SPEED);
 		followLight = "true".equalsIgnoreCase(p.getProperty("light.follow", "false").trim());
@@ -172,26 +173,64 @@ public final class Settings
 		return lockAction;
 	}
 
+	/** A built-in animation's key, as settings save it. */
+	static String key(Animation a)
+	{
+		return a.name().toLowerCase();
+	}
+
+	/** A saved key, checked: a known built-in, or any drawn animation's key. */
+	private static String animationKey(String value, Animation fallback)
+	{
+		if (value != null && value.trim().startsWith(AnimationLibrary.KEY_PREFIX))
+		{
+			return value.trim();
+		}
+		return key(Animation.parse(value, fallback));
+	}
+
+	/** The built-in animation the screen lock plays, or null when it plays one the user drew. */
 	public synchronized Animation lockAnimation()
 	{
-		return lockAnimation;
+		return Animation.parse(lockAnimation, null);
 	}
 
 	public synchronized void setLockAnimation(Animation animation)
 	{
-		lockAnimation = animation;
+		setLockAnimationKey(key(animation));
+	}
+
+	public synchronized String lockAnimationKey()
+	{
+		return lockAnimation;
+	}
+
+	public synchronized void setLockAnimationKey(String key)
+	{
+		lockAnimation = key;
 		save();
 	}
 
-	/** The animation this side plays when its source is {@link Source#ANIMATION}. */
+	/** The built-in animation this side plays when its source is {@link Source#ANIMATION}, or null for a drawn one. */
 	public synchronized Animation animation(Side side)
 	{
-		return animations.get(side);
+		return Animation.parse(animations.get(side), null);
 	}
 
 	public synchronized void setAnimation(Side side, Animation animation)
 	{
-		animations.put(side, animation);
+		setAnimationKey(side, key(animation));
+	}
+
+	/** What this side plays: a built-in animation's key, or "custom:" and a drawn one's name. */
+	public synchronized String animationKey(Side side)
+	{
+		return animations.get(side);
+	}
+
+	public synchronized void setAnimationKey(Side side, String key)
+	{
+		animations.put(side, key);
 		save();
 	}
 
@@ -485,7 +524,7 @@ public final class Settings
 			p.setProperty(e.getKey().label() + ".peak", Boolean.toString(peakLines.get(e.getKey())));
 			Metric[] c = compact.get(e.getKey());
 			p.setProperty(e.getKey().label() + ".compact", c[0].name().toLowerCase() + "," + c[1].name().toLowerCase());
-			p.setProperty(e.getKey().label() + ".animation", animations.get(e.getKey()).name().toLowerCase());
+			p.setProperty(e.getKey().label() + ".animation", animations.get(e.getKey()));
 		}
 		p.setProperty("brightness", Integer.toString(brightness));
 		p.setProperty("contrast", Integer.toString(contrast));
@@ -496,7 +535,7 @@ public final class Settings
 		p.setProperty("battery.saver", batterySaver.name().toLowerCase());
 		p.setProperty("battery.level", Integer.toString(batteryLevel));
 		p.setProperty("lock.action", lockAction.name().toLowerCase());
-		p.setProperty("lock.animation", lockAnimation.name().toLowerCase());
+		p.setProperty("lock.animation", lockAnimation);
 		p.setProperty("animation.speed", Integer.toString(animationSpeed));
 		p.setProperty("light.follow", Boolean.toString(followLight));
 		p.setProperty("auto.seconds", Integer.toString(autoSeconds));
