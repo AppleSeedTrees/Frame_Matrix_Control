@@ -217,6 +217,9 @@ final class TimerBars
 
 	/** Rows the UFO takes at the top of the left module. */
 	static final int UFO_BOTTOM = 3;
+	static final int UFO_CENTRE = 4;
+	/** The brightest part of the saucer; its beam is always brighter. */
+	static final int SHIP_LIGHT = 140;
 
 	/** How far down the beam reaches, 0..1, in its six-second cycle: down, hold, back up, rest. */
 	static double beam(double t)
@@ -238,8 +241,8 @@ final class TimerBars
 	}
 
 	/**
-	 * Starfield UFO: still stars shimmer on both modules while a UFO spins at the
-	 * top of the left one, lowering a beam to the bottom and drawing it back up.
+	 * Starfield UFO: still stars shimmer behind a UFO that spins at the top of
+	 * each module, lowering a bright beam to the bottom and drawing it back up.
 	 */
 	static byte[] ufo(double t, Side side, double env)
 	{
@@ -248,44 +251,48 @@ final class TimerBars
 		for (int i = 0; i < ExtraBars.STARS; i++)
 		{
 			int[] star = ExtraBars.star(i, t + 30, seed, H);
-			put(img, star[0], star[1], star[2] * 3 / 4);
-		}
-		if (side == Side.LEFT)
-		{
-			double reach = beam(t);
-			if (reach > 0)
+			// No stars around the saucer, so its outline stays clean.
+			if (star[1] > UFO_BOTTOM + 1)
 			{
-				int top = UFO_BOTTOM + 1;
-				int bottom = top + (int) Math.round(reach * (H - 1 - top));
-				for (int y = top; y <= bottom; y++)
+				put(img, star[0], star[1], star[2] * 3 / 4);
+			}
+		}
+		double reach = beam(t);
+		if (reach > 0)
+		{
+			int top = UFO_BOTTOM + 1;
+			int bottom = top + (int) Math.round(reach * (H - 1 - top));
+			for (int y = top; y <= bottom; y++)
+			{
+				double spread = 1 + 2.5 * (y - top) / (double) (H - top);
+				int shimmer = (int) Math.round(25 * Math.sin(t * 10 + y * 0.8));
+				for (int x = 0; x < W; x++)
 				{
-					double spread = 1 + 2.5 * (y - top) / (double) (H - top);
-					int shimmer = (int) Math.round(30 * Math.sin(t * 10 + y * 0.8));
-					for (int x = 0; x < W; x++)
+					double d = Math.abs(x - UFO_CENTRE);
+					if (d > spread)
 					{
-						double d = Math.abs(x - 4);
-						if (d <= spread)
-						{
-							int level = d < 0.5 ? 120 + shimmer : 70;
-							put(img, x, y, y == bottom ? 170 : level);
-						}
+						continue;
 					}
+					int level = d < 0.5 ? 230 + shimmer : d < 1.5 ? 185 : 140;
+					put(img, x, y, y == bottom ? 255 : level);
 				}
 			}
-			// The saucer: a dome, a rim with lights running round it, and a dim underside.
-			for (int x = 3; x <= 5; x++)
-			{
-				put(img, x, 1, 130);
-			}
-			int spin = (int) Math.floor(t * 8);
-			for (int x = 1; x <= 7; x++)
-			{
-				put(img, x, 2, (x + spin) % 3 == 0 ? 255 : 80);
-			}
-			for (int x = 2; x <= 6; x++)
-			{
-				put(img, x, UFO_BOTTOM, 60);
-			}
+		}
+		// The saucer, centred and dimmer than its beam: a dome, a rim with lights
+		// running round it, and a dim underside.
+		put(img, UFO_CENTRE, 0, 90);
+		for (int x = UFO_CENTRE - 1; x <= UFO_CENTRE + 1; x++)
+		{
+			put(img, x, 1, 110);
+		}
+		int spin = (int) Math.floor(t * 8);
+		for (int x = UFO_CENTRE - 3; x <= UFO_CENTRE + 3; x++)
+		{
+			put(img, x, 2, (x + spin) % 3 == 0 ? SHIP_LIGHT : 60);
+		}
+		for (int x = UFO_CENTRE - 2; x <= UFO_CENTRE + 2; x++)
+		{
+			put(img, x, UFO_BOTTOM, 45);
 		}
 		return scale(img, env * TimerFace.MAX_LEVEL / 255.0);
 	}

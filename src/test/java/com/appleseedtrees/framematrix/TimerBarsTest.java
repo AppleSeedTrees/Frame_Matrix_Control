@@ -199,9 +199,44 @@ public class TimerBarsTest
 		assertEquals(1, TimerBars.beam(2.5), 1e-9);
 		assertEquals(0.5, TimerBars.beam(4), 1e-9);
 		assertEquals(0, TimerBars.beam(5.5), 1e-9);
-		// The right module has the stars but no saucer.
+		// Both modules have a saucer and a beam.
 		byte[] right = TimerBars.ending(TimerEnding.STARFIELD, 2.5, Side.RIGHT);
-		assertEquals(0, at(right, 4, 2) > 150 ? 1 : 0);
+		assertTrue(rowSum(right, 1) > 0);
+		assertTrue(at(right, 4, Frame.HEIGHT - 1) > 0);
+	}
+
+	@Test
+	public void ufoIsCentredAndItsBeamOutshinesIt()
+	{
+		for (Side side : Side.values())
+		{
+			for (double t = 1.6; t < 5; t += 0.3)
+			{
+				byte[] img = TimerBars.ending(TimerEnding.STARFIELD, t, side);
+				int ship = 0;
+				for (int y = 0; y <= TimerBars.UFO_BOTTOM; y++)
+				{
+					for (int x = 0; x < Frame.WIDTH; x++)
+					{
+						ship = Math.max(ship, at(img, x, y));
+					}
+					// The saucer's outline is the same on both sides of its centre, lights aside.
+					if (y != 2)
+					{
+						for (int x = 0; x < 4; x++)
+						{
+							assertEquals(side + " row " + y, at(img, x, y), at(img, 8 - x, y));
+						}
+					}
+				}
+				int beam = 0;
+				for (int y = TimerBars.UFO_BOTTOM + 1; y < Frame.HEIGHT; y++)
+				{
+					beam = Math.max(beam, at(img, 4, y));
+				}
+				assertTrue(beam + " vs " + ship, beam > ship * 3 / 2);
+			}
+		}
 	}
 
 	@Test
