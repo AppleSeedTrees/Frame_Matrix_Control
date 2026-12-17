@@ -68,6 +68,15 @@ final class GpuSplit
 
 	static byte[] render(Style style, Card dgpu, Card igpu, double seconds)
 	{
+		return render(style, dgpu, igpu, seconds, seconds);
+	}
+
+	/**
+	 * @param seconds clock time, for Flames, Rain and Dashboard
+	 * @param play    play time from 0, for the animated and drawn bars
+	 */
+	static byte[] render(Style style, Card dgpu, Card igpu, double seconds, double play)
+	{
 		byte[] img = new byte[Frame.PIXELS];
 		Glyphs.tinyLetter(img, 'D', 3, D_LABEL_TOP, dgpu.off ? ASLEEP_LABEL : LABEL);
 		Glyphs.tinyLetter(img, 'I', 3, I_LABEL_TOP, igpu.off ? ASLEEP_LABEL : LABEL);
@@ -80,18 +89,23 @@ final class GpuSplit
 		}
 		else
 		{
-			copy(panel(style, dgpu, seconds), img, DGPU_TOP);
+			copy(panel(style, dgpu, seconds, play), img, DGPU_TOP);
 		}
 		if (!igpu.off)
 		{
 			// Offset the animation a little so the two panels don't flicker in step.
-			copy(panel(style, igpu, seconds + 7.3), img, IGPU_TOP);
+			copy(panel(style, igpu, seconds + 7.3, play + 7.3), img, IGPU_TOP);
 		}
 		return img;
 	}
 
 	/** One card drawn in rows 0 .. PANEL_ROWS - 1 of a fresh image. */
 	static byte[] panel(Style style, Card card, double seconds)
+	{
+		return panel(style, card, seconds, seconds);
+	}
+
+	static byte[] panel(Style style, Card card, double seconds, double play)
 	{
 		switch (style)
 		{
@@ -100,7 +114,13 @@ final class GpuSplit
 			case STRIPES:
 			case PLASMA:
 			case WAVES:
-				return AnimatedBar.render(style.animation(), card.fill, seconds, Side.LEFT, PANEL_ROWS);
+				return AnimatedBar.render(style.animation(), card.fill, play, Side.LEFT, PANEL_ROWS);
+			case FIZZ:
+			case LIGHTNING:
+			case EQUALIZER:
+			case STARFIELD:
+			case VINE:
+				return ExtraBars.render(style, card.fill, play, Side.LEFT, PANEL_ROWS);
 			case FLAMES:
 				return FlameBar.render(card.fill, seconds, PANEL_ROWS);
 			case RAIN:

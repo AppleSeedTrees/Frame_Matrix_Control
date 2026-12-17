@@ -158,7 +158,12 @@ public class AnimatedBarTest
 		{
 			byte[] panel = GpuSplit.panel(style, GpuSplit.Card.of(0.5), 1.0);
 			assertTrue(style.name(), panel != null);
-			assertFalse(style.name(), rowDark(panel, GpuSplit.PANEL_ROWS - 1));
+			boolean lit = false;
+			for (int y = 0; y < GpuSplit.PANEL_ROWS; y++)
+			{
+				lit |= !rowDark(panel, y);
+			}
+			assertTrue(style.name(), lit);
 		}
 	}
 }

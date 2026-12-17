@@ -177,9 +177,39 @@ public class CompositorTest
 			clock.millis += Compositor.TICK_MS;
 			compositor.tick();
 		}
-		double t = clock.millis / 1000.0;
-		assertArrayEquals(AnimatedBar.render(Animation.HELIX, 0.4, t, Side.RIGHT, Frame.HEIGHT),
+		assertArrayEquals(AnimatedBar.render(Animation.HELIX, 0.4, compositor.playSeconds(), Side.RIGHT, Frame.HEIGHT),
 			compositor.snapshot().right);
+	}
+
+	@Test
+	public void animatedBarsRunOnPlayTimeNotTheClock()
+	{
+		// A real clock reads billions of seconds, which broke the Clouds bar's noise into stripes.
+		clock.millis = 1_766_000_000_000L;
+		settings.setSource(Side.RIGHT, Source.MEMORY);
+		settings.setStyle(Side.RIGHT, Style.CLOUDS);
+		for (int i = 0; i < 30; i++)
+		{
+			clock.millis += Compositor.TICK_MS;
+			compositor.tick();
+		}
+		assertTrue(compositor.playSeconds() < 10);
+		assertArrayEquals(AnimatedBar.render(Animation.CLOUDS, 0.4, compositor.playSeconds(), Side.RIGHT, Frame.HEIGHT),
+			compositor.snapshot().right);
+	}
+
+	@Test
+	public void drawnBarStyleFollowsTheReading()
+	{
+		settings.setSource(Side.LEFT, Source.MEMORY);
+		settings.setStyle(Side.LEFT, Style.FIZZ);
+		for (int i = 0; i < 60; i++)
+		{
+			clock.millis += Compositor.TICK_MS;
+			compositor.tick();
+		}
+		assertArrayEquals(ExtraBars.render(Style.FIZZ, 0.4, compositor.playSeconds(), Side.LEFT, Frame.HEIGHT),
+			compositor.snapshot().left);
 	}
 
 	@Test
