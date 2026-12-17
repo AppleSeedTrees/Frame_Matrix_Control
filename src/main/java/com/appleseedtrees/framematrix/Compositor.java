@@ -342,7 +342,7 @@ public final class Compositor implements FrameSink, AutoCloseable
 		Metric metric = source.metric();
 		if (metric != null)
 		{
-			return drawMetric(metric, settings.style(side), settings.icon(side), settings.peakLine(side));
+			return drawMetric(metric, settings.style(side), settings.icon(side), settings.peakLine(side), side);
 		}
 		switch (source)
 		{
@@ -358,7 +358,7 @@ public final class Compositor implements FrameSink, AutoCloseable
 					: unusual.computeIfAbsent(side, k -> new AutoMode()).unusual(clock.millis(), stats::read, battery);
 				autoShowing.put(side, pick);
 				// Auto mode always shows the icon, since the reading changes under you.
-				return drawMetric(pick, settings.style(side), true, settings.peakLine(side));
+				return drawMetric(pick, settings.style(side), true, settings.peakLine(side), side);
 			case CORES:
 				return CoreHeatmap.render(new java.util.ArrayList<>(coreHistory));
 			case MIRROR_NETWORK:
@@ -534,7 +534,7 @@ public final class Compositor implements FrameSink, AutoCloseable
 	 * the highest value of the last half minute (not in the waterfall, which
 	 * already shows its history).
 	 */
-	private byte[] drawMetric(Metric metric, Style style, boolean icon, boolean peakLine)
+	private byte[] drawMetric(Metric metric, Style style, boolean icon, boolean peakLine, Side side)
 	{
 		Reading r = stats.read(metric);
 		double seconds = animationSeconds();
@@ -543,6 +543,13 @@ public final class Compositor implements FrameSink, AutoCloseable
 		byte[] img;
 		switch (style)
 		{
+			case HELIX:
+			case CLOUDS:
+			case STRIPES:
+			case PLASMA:
+			case WAVES:
+				img = AnimatedBar.render(style.animation(), fill, seconds, side, rows);
+				break;
 			case FLAMES:
 				img = FlameBar.render(fill, seconds, rows);
 				break;
@@ -573,6 +580,13 @@ public final class Compositor implements FrameSink, AutoCloseable
 						break;
 					case RAIN:
 						BarLabel.peakRow(img, (int) Math.round(RainBar.level(peak, rows)));
+						break;
+					case HELIX:
+					case CLOUDS:
+					case STRIPES:
+					case PLASMA:
+					case WAVES:
+						BarLabel.peakRow(img, (int) Math.floor(AnimatedBar.top(peak, rows)));
 						break;
 					default:
 						DashMeter.markPeak(img, peak, rows);
