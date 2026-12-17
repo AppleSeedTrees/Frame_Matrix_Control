@@ -85,6 +85,32 @@ public class LockAutoGameTest
 	}
 
 	@Test
+	public void lockWatcherOnWindowsLooksForTheLockScreen()
+	{
+		List<List<String>> asked = new ArrayList<>();
+		String[] answer = {"\"LogonUI.exe\",\"10412\",\"Console\",\"1\",\"41,236 K\"\r\n"};
+		LockWatcher w = new LockWatcher(cmd ->
+		{
+			asked.add(cmd);
+			return answer[0];
+		}, null, true);
+		w.poll();
+		assertTrue(w.locked());
+		assertTrue(w.seen());
+		assertEquals("tasklist", asked.get(0).get(0));
+		// Unlocked: tasklist finds no such program and says so.
+		answer[0] = "INFO: No tasks are running which match the specified criteria.\r\n";
+		w.poll();
+		assertFalse(w.locked());
+		assertTrue(w.seen());
+		// No tasklist at all.
+		answer[0] = null;
+		w.poll();
+		assertFalse(w.locked());
+		assertFalse(w.seen());
+	}
+
+	@Test
 	public void lockActionsParseAndSayIfTheyAnimate()
 	{
 		assertEquals(LockAction.ANIMATION, LockAction.parse("animation", LockAction.KEEP));
