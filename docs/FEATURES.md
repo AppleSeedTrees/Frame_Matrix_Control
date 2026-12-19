@@ -24,6 +24,17 @@ Everything Frame Matrix Control does, one item at a time. For installing and a s
   - **Equalizer bar:** nine columns bounce like a stereo's meter, each with a peak dot that falls back. The columns always average out to the reading, and a dim line across marks the reading itself.
   - **Starfield bar:** still stars in the dark under a line at the reading. Each one shimmers slowly brighter and dimmer, and now and then one fades out as a new one appears somewhere else. A shooting star crosses now and then.
   - **Vine bar:** a vine climbs to the reading against a dark background, with leaves swaying along it. The bud at its tip marks the level and opens into a flower above 80 %.
+  - **Still bars:** ten bars where only the level moves, calm to look at:
+    - **Pillar:** a column with a wide top and base and two grooves down it.
+    - **Segments:** stacked blocks with gaps, like a stereo meter; the empty blocks glow faintly above.
+    - **Thermometer:** a thin tube with a bulb at the bottom and a tick at each quarter.
+    - **Glass tube:** a faint outline of the whole bar, filled up to the level.
+    - **Gradient:** brightest at the level, fading toward the bottom.
+    - **Bricks:** a wall of staggered bricks built up to the level.
+    - **Dots:** an even grid of dots.
+    - **Zones:** dim up to 60 %, brighter up to 85 %, brightest above, with a mark where each zone starts.
+    - **3D column:** lit on the left and shaded on the right, so it looks round.
+    - **Tower:** wide at the bottom and narrower as it climbs, with a light at the tip.
 - Under the style, two boxes for any single reading:
   - **Icon** puts a small picture of the reading at the top of the module (a chip for CPU, a thermometer, a fan, arrows for network, a battery, a lightning bolt for watts, a heart for Hitpoints, D and I for the GPUs, and a small D beside the dGPU's memory, temperature and power), so you can tell what a bar is without the window. The bar is drawn a little shorter under it.
   - **Peak line** draws a dim line at the highest value of the last 30 seconds, so a short spike stays visible after it passes. On the dashboard it lights the peak's segment dimly. The waterfall already shows its history, so it has no peak line.
