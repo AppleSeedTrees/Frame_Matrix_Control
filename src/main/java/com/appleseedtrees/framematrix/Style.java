@@ -18,7 +18,18 @@ public enum Style
 	LIGHTNING("Lightning bar"),
 	EQUALIZER("Equalizer bar"),
 	STARFIELD("Starfield bar"),
-	VINE("Vine bar");
+	VINE("Vine bar"),
+	/** Still bars: only the level moves; see {@link StaticBars}. */
+	PILLAR("Pillar"),
+	SEGMENTS("Segments"),
+	THERMOMETER("Thermometer"),
+	GLASS_TUBE("Glass tube"),
+	GRADIENT("Gradient"),
+	BRICKS("Bricks"),
+	DOTS("Dots"),
+	ZONES("Zones"),
+	COLUMN_3D("3D column"),
+	TOWER("Tower");
 
 	private final String label;
 	private final Animation animation;
