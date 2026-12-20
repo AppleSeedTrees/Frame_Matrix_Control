@@ -2,13 +2,17 @@
 
 An open-source desktop app for the Framework Laptop 16 LED Matrix modules. It shows PC stats, fan speeds and more on the left and right modules, and lets other local apps, such as a RuneLite plugin, draw on them through a paired local API.
 
-**Status:** early work. The app has a window with a live preview, PC readings (CPU, memory, temperature, fan speed, network, both GPUs), an ocean countdown timer, a clock, and the connection for apps such as the RuneLite plugin. The paired API comes next.
+**Status:** early work. The app has a window with a live preview, PC readings (CPU, memory, temperature, fan speed, network, both GPUs), an ocean countdown timer, clocks and dates, and the connection for apps such as the RuneLite plugin. The paired API comes next.
 
 ![The Frame Matrix Control window](docs/window.png) ![CPU flames and memory dashboard](docs/cpu-memory.png)
 
 ## What it does today
 
-- A window with a live preview of both modules. Pick what each side shows in two menus: first the group (**System monitoring**, **OSRS**, **Animations** or **Other**), then what in it: a PC reading, a RuneLite reading or the images the RuneLite plugin sends, one of 20 animations, a clock, or off.
+- A window with a live preview of both modules. Pick what each side shows in two menus: first the group (**System monitoring**, **OSRS**, **Animations** or **Other**), then what in it: a PC reading, a RuneLite reading or the images the RuneLite plugin sends, one of 20 animations, a clock, a date, or off.
+- **Clocks and dates** (under **Other**). Each side picks its own, so one module can show the time and the other the date.
+  - **Clock** styles: **Small digits**; **Big digits** (hours over minutes, a blinking colon and a seconds line); **Flip clock** (big digits that roll down when they change); **Binary** (a column of dots per digit); **Bar clock** (bars that rise through the day, the hour and the minute); **Dial** (a small face with hands, digits below); **Pendulum** (one swing a second under the time); **Water clock** (water rises through the hour, a drop each second); **Hourglass** (sand drains through the hour); **Sun and moon** (a sun arcs across the day, a moon and stars at night); **Dot grid** (a pip per hour, a dot per minute, a spark round the edge); and **Sunrise and sunset** (the sun rises over a horizon, sets, and the moon rises after).
+  - The two sun clocks use the real sunrise and sunset for where you are, worked out on the laptop with no internet. Type your latitude and longitude under the clock style; leave them empty and the app guesses from your time zone.
+  - **Date** styles: **Day over month**; **Weekday words** (SU, 20, DE, 26); **Calendar page** (a dot per day, today blinking); **Month bar** (fills through the month, a tick each Monday); and **Year of months** (a line per month, filled up to today).
 - PC readings: CPU usage, memory usage, CPU temperature (from this computer's idle temperature up to 100 °C), fan speed (against the fastest seen, at least 4000 RPM; the number is in hundreds of RPM), and network traffic (auto-scaled like Windows Task Manager to the busiest moment of the last minute; the number is the % of that scale). Only adapters with real hardware behind them count, so Docker and VM bridges don't count the same traffic twice. The window shows the exact reading under each side.
 - More readings, from plain files Linux keeps under `/sys` and `/proc` (none need root):
   - **Battery charge** and **Battery power** (watts going in or out). On the Display tab, **Battery saver** can dim the modules to half or turn them off once the charger is unplugged and the charge is that low. A timer you started still shows.
