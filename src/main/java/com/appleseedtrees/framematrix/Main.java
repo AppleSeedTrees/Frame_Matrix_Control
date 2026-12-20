@@ -144,6 +144,9 @@ public final class Main
 		compositor.setLux(lux);
 		compositor.setXpDrops(game::lastDrop);
 		game.setWanted(compositor::usesGame);
+		WeatherService weather = new WeatherService(settings::place, settings::fahrenheit, System::currentTimeMillis);
+		weather.setWanted(compositor::usesWeather);
+		compositor.setWeather(weather::latest, weather::status);
 		MainWindow[] window = new MainWindow[1];
 		boolean gui = !GraphicsEnvironment.isHeadless();
 		Runnable show = () -> SwingUtilities.invokeLater(() ->
@@ -183,6 +186,7 @@ public final class Main
 			gpus.start();
 		}
 		game.start();
+		weather.start();
 		compositor.start();
 		server.start();
 		if (gui)
@@ -211,6 +215,7 @@ public final class Main
 			windowsGpu.close();
 			gpus.close();
 			game.close();
+			weather.close();
 			server.close();
 			displays.close();
 			done.countDown();

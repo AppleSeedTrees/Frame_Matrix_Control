@@ -57,6 +57,9 @@ public final class Settings
 	/** How each side's clock and date look when it shows one. */
 	private final Map<Side, ClockStyle> clockStyles = new EnumMap<>(Side.class);
 	private final Map<Side, DateStyle> dateStyles = new EnumMap<>(Side.class);
+	private final Map<Side, WeatherStyle> weatherStyles = new EnumMap<>(Side.class);
+	/** Whether the weather shows degrees Fahrenheit instead of Celsius. */
+	private boolean fahrenheit;
 	/** Where the sun clocks work out sunrise and sunset; NaN until the user sets it, so the app guesses from the time zone. */
 	private double latitude = Double.NaN;
 	private double longitude = Double.NaN;
@@ -104,7 +107,9 @@ public final class Settings
 				side == Side.LEFT ? Animation.WAVES : Animation.RAIN));
 			clockStyles.put(side, ClockStyle.parse(p.getProperty(side.label() + ".clock"), ClockStyle.SMALL_DIGITS));
 			dateStyles.put(side, DateStyle.parse(p.getProperty(side.label() + ".date"), DateStyle.DAY_OVER_MONTH));
+			weatherStyles.put(side, WeatherStyle.parse(p.getProperty(side.label() + ".weather"), WeatherStyle.TEMPERATURE));
 		}
+		fahrenheit = "fahrenheit".equalsIgnoreCase(p.getProperty("weather.unit", "celsius").trim());
 		latitude = coordinate(p.getProperty("sun.latitude"), 90);
 		longitude = coordinate(p.getProperty("sun.longitude"), 180);
 		try
@@ -502,6 +507,35 @@ public final class Settings
 		save();
 	}
 
+	/** How this side's weather looks when its source is {@link Source#WEATHER}. */
+	public synchronized WeatherStyle weatherStyle(Side side)
+	{
+		return weatherStyles.get(side);
+	}
+
+	public synchronized void setWeatherStyle(Side side, WeatherStyle style)
+	{
+		weatherStyles.put(side, style);
+		save();
+	}
+
+	public synchronized boolean fahrenheit()
+	{
+		return fahrenheit;
+	}
+
+	public synchronized void setFahrenheit(boolean on)
+	{
+		fahrenheit = on;
+		save();
+	}
+
+	/** Where the user is, as {latitude, longitude}; NaN for both until they type them. */
+	public synchronized double[] place()
+	{
+		return new double[] {latitude, longitude};
+	}
+
 	/** The latitude the sun clocks use, or NaN when the user hasn't set one. */
 	public synchronized double latitude()
 	{
@@ -635,7 +669,9 @@ public final class Settings
 			p.setProperty(e.getKey().label() + ".animation", animations.get(e.getKey()));
 			p.setProperty(e.getKey().label() + ".clock", clockStyles.get(e.getKey()).name().toLowerCase());
 			p.setProperty(e.getKey().label() + ".date", dateStyles.get(e.getKey()).name().toLowerCase());
+			p.setProperty(e.getKey().label() + ".weather", weatherStyles.get(e.getKey()).name().toLowerCase());
 		}
+		p.setProperty("weather.unit", fahrenheit ? "fahrenheit" : "celsius");
 		if (Double.isFinite(latitude) && Double.isFinite(longitude))
 		{
 			p.setProperty("sun.latitude", Double.toString(latitude));

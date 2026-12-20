@@ -381,6 +381,8 @@ public final class Compositor implements FrameSink, AutoCloseable
 				ClockStyle clockStyle = settings.clockStyle(side);
 				return Clocks.render(clockStyle, now, side, clockStyle.usesSun() ? sunToday(now.toLocalDate()) : null);
 			}
+			case WEATHER:
+				return WeatherFaces.render(settings.weatherStyle(side), weather.get(), playSeconds, side);
 			case DATE:
 				return DateFaces.render(settings.dateStyle(side), LocalDate.now(clock), clock.millis() % 1000 < 500);
 			case OFF:
@@ -438,10 +440,81 @@ public final class Compositor implements FrameSink, AutoCloseable
 
 	private SunTimes sun;
 	private String sunKey;
+	private java.util.function.Supplier<Weather> weather = () -> null;
+	private java.util.function.Supplier<String> weatherStatus = () -> " ";
+
+	/** Where the forecast comes from; without one the weather shows no forecast. */
+	public void setWeather(java.util.function.Supplier<Weather> latest, java.util.function.Supplier<String> status)
+	{
+		this.weather = latest;
+		this.weatherStatus = status;
+	}
+
+	/** Whether a module shows the weather or a sun clock, so the forecast is worth reading. */
+	public boolean usesWeather()
+	{
+		for (Side side : Side.values())
+		{
+			Source s = settings.source(side);
+			if (s == Source.WEATHER || (s == Source.CLOCK && settings.clockStyle(side).usesSun()))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** A line for the window about the forecast. */
+	public String weatherStatus()
+	{
+		return weatherStatus.get();
+	}
+
+	/** A line for the window about today's sunrise and sunset, and where they came from. */
+	public String sunText()
+	{
+		LocalDate today = LocalDate.now(clock);
+		SunTimes s = sunToday(today);
+		if (!s.normal())
+		{
+			return s.up() ? "The sun stays up all day" : "The sun stays down all day";
+		}
+		return String.format("Sunrise %s, sunset %s (%s)", hhmm(s.rise()), hhmm(s.set()),
+			fromForecast(today) != null ? "Open-Meteo" : "worked out here");
+	}
+
+	private static String hhmm(double hour)
+	{
+		int minutes = (int) Math.round(hour * 60) % (24 * 60);
+		return String.format("%d:%02d", minutes / 60, minutes % 60);
+	}
+
+	/** Today's sunrise and sunset from the forecast, when it has them for this date. */
+	private SunTimes fromForecast(LocalDate date)
+	{
+		Weather w = weather.get();
+		if (w == null || w.sunrise() == null || w.sunset() == null
+			|| !w.sunrise().toLocalDate().equals(date) || !w.sunset().toLocalDate().equals(date))
+		{
+			return null;
+		}
+		return new SunTimes(hour(w.sunrise().toLocalTime()), hour(w.sunset().toLocalTime()), true);
+	}
+
+	private static double hour(java.time.LocalTime t)
+	{
+		return t.getHour() + t.getMinute() / 60.0 + t.getSecond() / 3600.0;
+	}
 
 	/** Today's sunrise and sunset where the user is, worked out once a day (or when the place changes). */
 	private SunTimes sunToday(LocalDate date)
 	{
+		// Open-Meteo's times when the forecast has today; worked out here when offline.
+		SunTimes forecast = fromForecast(date);
+		if (forecast != null)
+		{
+			return forecast;
+		}
 		Instant now = clock.instant();
 		ZoneId zone = clock.getZone();
 		ZoneOffset offset = zone.getRules().getOffset(now);
