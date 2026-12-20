@@ -22,7 +22,7 @@ import javax.swing.WindowConstants;
 
 /**
  * The app's window: a live preview of both modules, what each side shows, and
- * tabs under them: Display, Time and weather, OSRS, Animations and Timer. Closing it hides it; the displays keep
+ * tabs under them: Display, Time and weather, OSRS, Animations, and Timer and alarm. Closing it hides it; the displays keep
  * running until Quit.
  */
 final class MainWindow extends JFrame
@@ -55,6 +55,10 @@ final class MainWindow extends JFrame
 	private final JLabel timerStatus = new JLabel(" ");
 	private final JButton timerPause = new JButton("Pause");
 	private final JButton timerCancel = new JButton("Cancel");
+	private final JLabel alarmStatus = new JLabel(" ");
+	private final JButton alarmSnooze = new JButton("Snooze 9 min");
+	private final JButton alarmStop = new JButton("Stop alarm");
+	private final JLabel soundStatus = new JLabel(" ");
 	private final AnimationLibrary library;
 
 	/** A drawn animation in a menu, set apart from the built-in ones. */
@@ -365,6 +369,28 @@ final class MainWindow extends JFrame
 		return p;
 	}
 
+	/** The alarm's on box, kept in step when a "Once" alarm turns itself off. */
+	private final java.util.List<javax.swing.JCheckBox> alarmOnBoxes = new java.util.ArrayList<>();
+
+	/** A menu of the alarm sounds, the basic ones first, then those that match an ending. */
+	private static JComboBox<AlarmSound> soundPicker(AlarmSound selected, java.util.function.Consumer<AlarmSound> onPick)
+	{
+		JComboBox<AlarmSound> box = new JComboBox<>(AlarmSound.values());
+		box.setMaximumRowCount(AlarmSound.values().length);
+		box.setSelectedItem(selected);
+		box.addActionListener(e -> onPick.accept((AlarmSound) box.getSelectedItem()));
+		return box;
+	}
+
+	/** Plays the chosen sound once, so you can hear it before it's needed. */
+	private JButton playButton(JComboBox<AlarmSound> picker, java.util.function.Supplier<TimerEnding> ending)
+	{
+		JButton play = new JButton("\u25B6");
+		play.setToolTipText("Play this sound once");
+		play.addActionListener(e -> compositor.previewSound((AlarmSound) picker.getSelectedItem(), ending.get()));
+		return play;
+	}
+
 	/** A small grey caption over a menu, such as "Group". */
 	private static JLabel caption(String text)
 	{
@@ -588,7 +614,7 @@ final class MainWindow extends JFrame
 		tabs.addTab("Time and weather", padded(timeControls()));
 		tabs.addTab("OSRS", padded(osrsControls()));
 		tabs.addTab("Animations", padded(animationControls()));
-		tabs.addTab("Timer", padded(timerControls()));
+		tabs.addTab("Timer and alarm", padded(timerControls()));
 		tabs.setAlignmentX(CENTER_ALIGNMENT);
 		p.add(tabs);
 		p.add(Box.createVerticalStrut(8));
@@ -963,11 +989,106 @@ final class MainWindow extends JFrame
 		options.add(digits);
 		p.add(Box.createVerticalStrut(6));
 		p.add(options);
+		JPanel timerSoundRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
+		timerSoundRow.add(new JLabel("Sound"));
+		JComboBox<AlarmSound> timerSound = soundPicker(settings.timerSound(), settings::setTimerSound);
+		timerSound.setToolTipText("What plays while the ending plays");
+		timerSoundRow.add(timerSound);
+		timerSoundRow.add(playButton(timerSound, () -> (TimerEnding) ending.getSelectedItem()));
+		p.add(Box.createVerticalStrut(6));
+		p.add(timerSoundRow);
 		timerStatus.setFont(timerStatus.getFont().deriveFont(timerStatus.getFont().getSize2D() - 1f));
 		JPanel status = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
 		status.add(timerStatus);
 		p.add(Box.createVerticalStrut(6));
 		p.add(status);
+
+		// The clock alarm.
+		p.add(Box.createVerticalStrut(8));
+		javax.swing.JSeparator line = new javax.swing.JSeparator();
+		line.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, 2));
+		p.add(line);
+		p.add(Box.createVerticalStrut(8));
+		AlarmClock alarm = compositor.alarm();
+		JPanel alarmRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
+		javax.swing.JCheckBox alarmOn = new javax.swing.JCheckBox("Alarm at", settings.alarmOn());
+		alarmOn.setToolTipText("Ring at this time: the ending plays on both modules with its sound until you stop it");
+		alarmOn.addActionListener(e -> settings.setAlarmOn(alarmOn.isSelected()));
+		alarmOnBoxes.add(alarmOn);
+		java.time.LocalTime at = settings.alarmTime();
+		javax.swing.JSpinner hour = new javax.swing.JSpinner(new javax.swing.SpinnerNumberModel(at.getHour(), 0, 23, 1));
+		javax.swing.JSpinner minute = new javax.swing.JSpinner(new javax.swing.SpinnerNumberModel(at.getMinute(), 0, 59, 1));
+		hour.setEditor(new javax.swing.JSpinner.NumberEditor(hour, "00"));
+		minute.setEditor(new javax.swing.JSpinner.NumberEditor(minute, "00"));
+		hour.setToolTipText("Hour, 0 to 23");
+		minute.setToolTipText("Minute");
+		javax.swing.event.ChangeListener timeChanged = e -> settings.setAlarmTime(
+			java.time.LocalTime.of((Integer) hour.getValue(), (Integer) minute.getValue()));
+		hour.addChangeListener(timeChanged);
+		minute.addChangeListener(timeChanged);
+		JComboBox<AlarmRepeat> repeat = new JComboBox<>(AlarmRepeat.values());
+		repeat.setSelectedItem(settings.alarmRepeat());
+		repeat.setToolTipText("On which days it rings. Once turns itself off after ringing.");
+		repeat.addActionListener(e -> settings.setAlarmRepeat((AlarmRepeat) repeat.getSelectedItem()));
+		alarmRow.add(alarmOn);
+		alarmRow.add(hour);
+		alarmRow.add(new JLabel(":"));
+		alarmRow.add(minute);
+		alarmRow.add(repeat);
+		p.add(alarmRow);
+
+		JPanel alarmLook = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
+		alarmLook.add(new JLabel("Ending"));
+		JComboBox<TimerEnding> alarmEnding = new JComboBox<>(TimerEnding.values());
+		alarmEnding.setSelectedItem(settings.alarmEnding());
+		alarmEnding.setToolTipText("What plays on both modules while the alarm rings");
+		alarmEnding.addActionListener(e -> settings.setAlarmEnding((TimerEnding) alarmEnding.getSelectedItem()));
+		alarmLook.add(alarmEnding);
+		alarmLook.add(new JLabel("Sound"));
+		JComboBox<AlarmSound> alarmSound = soundPicker(settings.alarmSound(), settings::setAlarmSound);
+		alarmSound.setToolTipText("What plays while the alarm rings");
+		alarmLook.add(alarmSound);
+		alarmLook.add(playButton(alarmSound, () -> (TimerEnding) alarmEnding.getSelectedItem()));
+		JButton test = new JButton("Test");
+		test.setToolTipText("Ring the alarm now, as it will at the set time");
+		test.addActionListener(e -> alarm.ringNow());
+		alarmLook.add(test);
+		p.add(Box.createVerticalStrut(6));
+		p.add(alarmLook);
+
+		JPanel volumeRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
+		volumeRow.add(new JLabel("Volume"));
+		JSlider volume = new JSlider(0, 100, settings.soundVolume());
+		volume.setToolTipText("How loud the timer and alarm sounds are");
+		volume.addChangeListener(e ->
+		{
+			settings.setSavingPaused(volume.getValueIsAdjusting());
+			settings.setSoundVolume(volume.getValue());
+		});
+		volumeRow.add(volume);
+		soundStatus.setFont(soundStatus.getFont().deriveFont(soundStatus.getFont().getSize2D() - 1f));
+		volumeRow.add(soundStatus);
+		p.add(Box.createVerticalStrut(6));
+		p.add(volumeRow);
+
+		JPanel alarmNow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
+		alarmStatus.setFont(alarmStatus.getFont().deriveFont(alarmStatus.getFont().getSize2D() - 1f));
+		alarmSnooze.setToolTipText("Stop for 9 minutes, then ring again");
+		alarmSnooze.addActionListener(e -> alarm.snooze());
+		alarmStop.setToolTipText("Stop the alarm (or cancel a snooze)");
+		alarmStop.addActionListener(e -> alarm.stop());
+		alarmNow.add(alarmStatus);
+		alarmNow.add(alarmSnooze);
+		alarmNow.add(alarmStop);
+		p.add(Box.createVerticalStrut(6));
+		p.add(alarmNow);
+		for (java.awt.Component part : p.getComponents())
+		{
+			if (part instanceof javax.swing.JComponent)
+			{
+				((javax.swing.JComponent) part).setAlignmentX(LEFT_ALIGNMENT);
+			}
+		}
 		return p;
 	}
 
@@ -1057,8 +1178,35 @@ final class MainWindow extends JFrame
 		timerCancel.setEnabled(state != CountdownTimer.State.IDLE && state != CountdownTimer.State.FADING);
 		// The tab shows the time left, so a running timer is visible from the Display tab too.
 		boolean counting = state == CountdownTimer.State.RUNNING || state == CountdownTimer.State.PAUSED;
-		tabs.setTitleAt(TIMER_TAB, counting ? "Timer  " + CountdownTimer.clockText(timer.remainingMs())
-			+ (state == CountdownTimer.State.PAUSED ? " (paused)" : "") : "Timer");
+		AlarmClock alarm = compositor.alarm();
+		AlarmClock.State alarmState = alarm.state();
+		boolean ringing = alarmState == AlarmClock.State.RINGING;
+		tabs.setTitleAt(TIMER_TAB, ringing ? "Alarm ringing"
+			: counting ? "Timer  " + CountdownTimer.clockText(timer.remainingMs())
+			+ (state == CountdownTimer.State.PAUSED ? " (paused)" : "") : "Timer and alarm");
+		if (ringing)
+		{
+			alarmStatus.setText("Ringing");
+		}
+		else if (alarmState == AlarmClock.State.SNOOZED)
+		{
+			alarmStatus.setText("Snoozed, rings again in " + CountdownTimer.clockText(alarm.snoozeLeftMs()));
+		}
+		else
+		{
+			alarmStatus.setText(AlarmClock.next(settings.alarmOn(), settings.alarmTime(), settings.alarmRepeat(),
+				java.time.LocalDateTime.now()));
+		}
+		alarmSnooze.setVisible(ringing);
+		alarmStop.setVisible(ringing || alarmState == AlarmClock.State.SNOOZED);
+		for (javax.swing.JCheckBox box : alarmOnBoxes)
+		{
+			if (box.isSelected() != settings.alarmOn())
+			{
+				box.setSelected(settings.alarmOn());
+			}
+		}
+		soundStatus.setText(compositor.soundStatus());
 		appStatus.setText(snap.appSending ? "An app (RuneLite) is sending images." : "No app is sending images right now.");
 		// Only worth saying while a side shows images from apps.
 		appStatus.setVisible(settings.source(Side.LEFT) == Source.APPS || settings.source(Side.RIGHT) == Source.APPS);
