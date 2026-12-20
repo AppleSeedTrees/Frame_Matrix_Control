@@ -38,9 +38,9 @@ public enum Source
 	AUTO_ROTATE("Auto: rotate readings", null, Category.SYSTEM),
 	AUTO_UNUSUAL("Auto: show what's unusual", null, Category.SYSTEM),
 	ANIMATION("Animation", null, Category.ANIMATIONS),
-	CLOCK("Clock", null, Category.OTHER),
-	DATE("Date", null, Category.OTHER),
-	WEATHER("Weather", null, Category.OTHER),
+	CLOCK("Clock", null, Category.TIME),
+	DATE("Date", null, Category.TIME),
+	WEATHER("Weather", null, Category.TIME),
 	OFF("Off", null, Category.OTHER);
 
 	/** The groups the window shows sources in. */
@@ -49,6 +49,7 @@ public enum Source
 		SYSTEM("System monitoring"),
 		OSRS("OSRS"),
 		ANIMATIONS("Animations"),
+		TIME("Time and weather"),
 		OTHER("Other");
 
 		private final String label;
