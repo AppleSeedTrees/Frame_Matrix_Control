@@ -330,6 +330,19 @@ final class ExtraBars
 		}
 		int cap = (int) Math.floor(AnimatedBar.top(fill, h));
 		capLine(img, fill, cap, h, 230);
+		sky(img, cap, seconds, seed, h);
+		return img;
+	}
+
+	/**
+	 * The night sky below row {@code cap}: still stars that shimmer and are now
+	 * and then replaced, with a rare shooting star. The Starfield bar and the
+	 * Starfield animation both draw it, so they look the same.
+	 *
+	 * @param cap rows at or above this one stay dark; -1 for the whole module
+	 */
+	static void sky(byte[] img, int cap, double seconds, int seed, int h)
+	{
 		for (int i = 0; i < STARS; i++)
 		{
 			int[] s = star(i, seconds, seed, h);
@@ -338,7 +351,7 @@ final class ExtraBars
 				set(img, s[0], s[1], h, s[2]);
 			}
 		}
-		// Now and then a shooting star crosses the bar in under a second.
+		// Now and then a shooting star crosses in under a second.
 		final double period = 6;
 		long slot = (long) Math.floor(seconds / period);
 		double into = seconds - slot * period;
@@ -359,7 +372,6 @@ final class ExtraBars
 				}
 			}
 		}
-		return img;
 	}
 
 	/** Where the vine's stem is in row y. */

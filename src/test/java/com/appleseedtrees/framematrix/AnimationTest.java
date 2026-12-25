@@ -258,4 +258,42 @@ public class AnimationTest
 		assertEquals(Animation.AURORA, back.lockAnimation());
 		assertEquals(150, back.animationSpeed());
 	}
+
+	@Test
+	public void starfieldAnimationIsTheSameSkyAsTheStarfieldBar()
+	{
+		// At full, the bar is the sky below its top line, so every row under it matches
+		// (13.5 s falls between shooting stars, which start lower in the bar).
+		byte[] anim = Animation.STARFIELD.render(13.5, Side.LEFT);
+		byte[] bar = ExtraBars.render(Style.STARFIELD, 1, 13.5, Side.LEFT, Frame.HEIGHT);
+		int cap = (int) Math.floor(AnimatedBar.top(1, Frame.HEIGHT));
+		int lit = 0;
+		for (int y = cap + 1; y < Frame.HEIGHT; y++)
+		{
+			for (int x = 0; x < Frame.WIDTH; x++)
+			{
+				int i = Frame.index(x, y);
+				assertEquals("pixel " + x + "," + y, bar[i] & 0xFF, anim[i] & 0xFF, 1);
+				lit += (anim[i] & 0xFF) > 0 ? 1 : 0;
+			}
+		}
+		assertTrue("stars are lit", lit > 5);
+	}
+
+	@Test
+	public void starfieldAnimationStarsStayPut()
+	{
+		// Two frames a tenth of a second apart light the same pixels (stars shimmer, they don't move).
+		byte[] a = Animation.STARFIELD.render(20.0, Side.RIGHT);
+		byte[] b = Animation.STARFIELD.render(20.1, Side.RIGHT);
+		int moved = 0;
+		for (int i = 0; i < a.length; i++)
+		{
+			if (((a[i] & 0xFF) > 0) != ((b[i] & 0xFF) > 0))
+			{
+				moved++;
+			}
+		}
+		assertTrue("only a shooting star may move, moved " + moved, moved <= 6);
+	}
 }

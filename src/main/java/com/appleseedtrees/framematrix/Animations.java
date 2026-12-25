@@ -218,25 +218,18 @@ final class Animations
 		}
 	}
 
-	/** Stars rushing past, the near ones faster, brighter and streaked. */
+	/**
+	 * Still stars that shimmer slowly brighter and dimmer, one now and then fading
+	 * out as a new one appears elsewhere, with a rare shooting star: the same sky
+	 * as the Starfield bar and timer, over the whole module.
+	 */
 	static void starfield(float[] img, double t, int side)
 	{
-		for (int i = 0; i < 16; i++)
+		byte[] sky = new byte[Frame.PIXELS];
+		ExtraBars.sky(sky, -1, t, side == 1 ? 7919 : 31, H);
+		for (int i = 0; i < sky.length; i++)
 		{
-			int seed = side * 100 + i;
-			double depth = hash(seed, 1, 3);
-			double speed = 3 + 26 * depth * depth;
-			double period = 50;
-			double pos = t * speed + period * hash(seed, 2, 3);
-			int cycle = (int) Math.floor(pos / period);
-			double y = pos - cycle * period - 8;
-			int x = (int) Math.floor(hash(seed, cycle, 4) * W);
-			double v = 0.25 + 0.75 * depth;
-			int streak = (int) Math.round(speed / 9);
-			for (int k = 0; k <= streak; k++)
-			{
-				lift(img, x, (int) Math.floor(y) - k, v * (1 - k / (streak + 1.0)));
-			}
+			img[i] = Math.max(img[i], (sky[i] & 0xFF) / 255f);
 		}
 	}
 
