@@ -147,6 +147,8 @@ public final class Main
 		WeatherService weather = new WeatherService(settings::place, settings::fahrenheit, System::currentTimeMillis);
 		weather.setWanted(compositor::usesWeather);
 		compositor.setWeather(weather::latest, weather::status);
+		SoundPlayer sound = new SoundPlayer(settings::soundVolume);
+		compositor.setSound(sound);
 		MainWindow[] window = new MainWindow[1];
 		boolean gui = !GraphicsEnvironment.isHeadless();
 		Runnable show = () -> SwingUtilities.invokeLater(() ->
@@ -216,6 +218,7 @@ public final class Main
 			gpus.close();
 			game.close();
 			weather.close();
+			sound.close();
 			server.close();
 			displays.close();
 			done.countDown();

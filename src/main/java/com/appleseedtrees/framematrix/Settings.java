@@ -58,6 +58,16 @@ public final class Settings
 	private final Map<Side, ClockStyle> clockStyles = new EnumMap<>(Side.class);
 	private final Map<Side, DateStyle> dateStyles = new EnumMap<>(Side.class);
 	private final Map<Side, WeatherStyle> weatherStyles = new EnumMap<>(Side.class);
+	/** The clock alarm: on or off, when, on which days, how it looks and sounds. */
+	private boolean alarmOn;
+	private java.time.LocalTime alarmTime = java.time.LocalTime.of(7, 0);
+	private AlarmRepeat alarmRepeat = AlarmRepeat.WEEKDAYS;
+	private TimerEnding alarmEnding = TimerEnding.SWELL;
+	private AlarmSound alarmSound = AlarmSound.MATCH;
+	/** The sound when the timer reaches zero. */
+	private AlarmSound timerSound = AlarmSound.CHIME;
+	/** How loud the timer and alarm sounds are, 0..100. */
+	private int soundVolume = 60;
 	/** Whether the weather shows degrees Fahrenheit instead of Celsius. */
 	private boolean fahrenheit;
 	/** Where the sun clocks work out sunrise and sunset; NaN until the user sets it, so the app guesses from the time zone. */
@@ -112,6 +122,20 @@ public final class Settings
 			weatherStyles.put(side, WeatherStyle.parse(p.getProperty(side.label() + ".weather"), WeatherStyle.TEMPERATURE));
 		}
 		fahrenheit = "fahrenheit".equalsIgnoreCase(p.getProperty("weather.unit", "celsius").trim());
+		alarmOn = "true".equalsIgnoreCase(p.getProperty("alarm.on", "false").trim());
+		try
+		{
+			alarmTime = java.time.LocalTime.parse(p.getProperty("alarm.time", "07:00").trim()).withSecond(0).withNano(0);
+		}
+		catch (java.time.format.DateTimeParseException e)
+		{
+			alarmTime = java.time.LocalTime.of(7, 0);
+		}
+		alarmRepeat = AlarmRepeat.parse(p.getProperty("alarm.repeat"), AlarmRepeat.WEEKDAYS);
+		alarmEnding = TimerEnding.parse(p.getProperty("alarm.ending"), TimerEnding.SWELL);
+		alarmSound = AlarmSound.parse(p.getProperty("alarm.sound"), AlarmSound.MATCH);
+		timerSound = AlarmSound.parse(p.getProperty("timer.sound"), AlarmSound.CHIME);
+		soundVolume = clamp(intProperty(p, "sound.volume", 60), 0, 100);
 		latitude = coordinate(p.getProperty("sun.latitude"), 90);
 		longitude = coordinate(p.getProperty("sun.longitude"), 180);
 		placeName = Double.isFinite(latitude) && Double.isFinite(longitude) ? p.getProperty("sun.place", "").trim() : "";
@@ -522,6 +546,83 @@ public final class Settings
 		save();
 	}
 
+	public synchronized boolean alarmOn()
+	{
+		return alarmOn;
+	}
+
+	public synchronized void setAlarmOn(boolean on)
+	{
+		alarmOn = on;
+		save();
+	}
+
+	public synchronized java.time.LocalTime alarmTime()
+	{
+		return alarmTime;
+	}
+
+	public synchronized void setAlarmTime(java.time.LocalTime time)
+	{
+		alarmTime = time.withSecond(0).withNano(0);
+		save();
+	}
+
+	public synchronized AlarmRepeat alarmRepeat()
+	{
+		return alarmRepeat;
+	}
+
+	public synchronized void setAlarmRepeat(AlarmRepeat repeat)
+	{
+		alarmRepeat = repeat;
+		save();
+	}
+
+	public synchronized TimerEnding alarmEnding()
+	{
+		return alarmEnding;
+	}
+
+	public synchronized void setAlarmEnding(TimerEnding ending)
+	{
+		alarmEnding = ending;
+		save();
+	}
+
+	public synchronized AlarmSound alarmSound()
+	{
+		return alarmSound;
+	}
+
+	public synchronized void setAlarmSound(AlarmSound sound)
+	{
+		alarmSound = sound;
+		save();
+	}
+
+	public synchronized AlarmSound timerSound()
+	{
+		return timerSound;
+	}
+
+	public synchronized void setTimerSound(AlarmSound sound)
+	{
+		timerSound = sound;
+		save();
+	}
+
+	public synchronized int soundVolume()
+	{
+		return soundVolume;
+	}
+
+	public synchronized void setSoundVolume(int volume)
+	{
+		soundVolume = clamp(volume, 0, 100);
+		save();
+	}
+
 	public synchronized boolean fahrenheit()
 	{
 		return fahrenheit;
@@ -688,6 +789,13 @@ public final class Settings
 			p.setProperty(e.getKey().label() + ".weather", weatherStyles.get(e.getKey()).name().toLowerCase());
 		}
 		p.setProperty("weather.unit", fahrenheit ? "fahrenheit" : "celsius");
+		p.setProperty("alarm.on", Boolean.toString(alarmOn));
+		p.setProperty("alarm.time", String.format("%02d:%02d", alarmTime.getHour(), alarmTime.getMinute()));
+		p.setProperty("alarm.repeat", alarmRepeat.name().toLowerCase());
+		p.setProperty("alarm.ending", alarmEnding.name().toLowerCase());
+		p.setProperty("alarm.sound", alarmSound.name().toLowerCase());
+		p.setProperty("timer.sound", timerSound.name().toLowerCase());
+		p.setProperty("sound.volume", Integer.toString(soundVolume));
 		if (Double.isFinite(latitude) && Double.isFinite(longitude))
 		{
 			p.setProperty("sun.latitude", Double.toString(latitude));

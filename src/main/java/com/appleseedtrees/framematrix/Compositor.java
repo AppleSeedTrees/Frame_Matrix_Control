@@ -118,6 +118,7 @@ public final class Compositor implements FrameSink, AutoCloseable
 		this.stats = stats;
 		this.clock = clock;
 		this.countdown = new CountdownTimer(clock);
+		this.alarm = new AlarmClock(clock);
 	}
 
 	/** Where the battery saver reads the charge: a percent while on battery, else -1. */
@@ -312,6 +313,28 @@ public final class Compositor implements FrameSink, AutoCloseable
 				}
 			}
 		}
+		// The clock alarm, over everything else (a lock or a low battery included), since it should wake you.
+		if (now >= identifyUntil)
+		{
+			if (alarm.check(settings.alarmOn(), settings.alarmTime(), settings.alarmRepeat())
+				&& settings.alarmRepeat() == AlarmRepeat.ONCE)
+			{
+				settings.setAlarmOn(false);
+			}
+			AlarmClock.State alarmState = alarm.state();
+			if (alarmState == AlarmClock.State.RINGING)
+			{
+				left = alarmImage(Side.LEFT);
+				right = alarmImage(Side.RIGHT);
+			}
+			else if (alarmState == AlarmClock.State.FADING)
+			{
+				double k = alarm.fadeProgress();
+				left = TimerFace.blend(alarmImage(Side.LEFT), left == null ? new byte[Frame.PIXELS] : left, k);
+				right = TimerFace.blend(alarmImage(Side.RIGHT), right == null ? new byte[Frame.PIXELS] : right, k);
+			}
+		}
+		updateSound();
 		int peak = Settings.peakFor(settings.brightness());
 		double light = ambient.step(lux.getAsDouble(), settings.followLight());
 		if (light < 1)
@@ -440,6 +463,83 @@ public final class Compositor implements FrameSink, AutoCloseable
 
 	private SunTimes sun;
 	private String sunKey;
+	private final AlarmClock alarm;
+	private SoundOutput sound = SoundOutput.SILENT;
+	/** What is playing now, so a sound only starts or stops when that changes. */
+	private AlarmSound playing;
+
+	/** Where the timer's and the alarm's sounds go. */
+	public void setSound(SoundOutput output)
+	{
+		this.sound = output;
+	}
+
+	public AlarmClock alarm()
+	{
+		return alarm;
+	}
+
+	/** A line about the sound device, for the window. */
+	public String soundStatus()
+	{
+		return sound instanceof SoundPlayer ? ((SoundPlayer) sound).status() : " ";
+	}
+
+	/** Play a sound once, for the window's Play button; the next tick's own sound wins over it. */
+	public void previewSound(AlarmSound choice, TimerEnding ending)
+	{
+		AlarmSound s = choice.resolve(ending);
+		if (s == null)
+		{
+			sound.stop();
+		}
+		else
+		{
+			sound.play(s, false);
+		}
+	}
+
+	/**
+	 * The sound this moment wants: the alarm's while it rings, the timer's while
+	 * its ending plays, otherwise none.
+	 */
+	AlarmSound wantedSound()
+	{
+		if (alarm.state() == AlarmClock.State.RINGING)
+		{
+			return settings.alarmSound().resolve(settings.alarmEnding());
+		}
+		if (countdown.state() == CountdownTimer.State.ENDING)
+		{
+			return settings.timerSound().resolve(settings.timerEnding());
+		}
+		return null;
+	}
+
+	private void updateSound()
+	{
+		AlarmSound want = wantedSound();
+		if (want == playing)
+		{
+			return;
+		}
+		playing = want;
+		if (want == null)
+		{
+			sound.stop();
+		}
+		else
+		{
+			sound.play(want, true);
+		}
+	}
+
+	/** The alarm's picture: its ending, played again and again while it rings. */
+	private byte[] alarmImage(Side side)
+	{
+		long ms = Math.max(0, alarm.msRinging());
+		return TimerFace.ending(settings.alarmEnding(), ms % CountdownTimer.ENDING_MS, side);
+	}
 	private java.util.function.Supplier<Weather> weather = () -> null;
 	private java.util.function.Supplier<String> weatherStatus = () -> " ";
 
