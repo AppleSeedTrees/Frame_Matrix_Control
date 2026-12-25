@@ -598,6 +598,18 @@ public final class Compositor implements FrameSink, AutoCloseable
 			case VINE:
 				img = ExtraBars.render(style, fill, playSeconds, side, rows);
 				break;
+			case PILLAR:
+			case SEGMENTS:
+			case THERMOMETER:
+			case GLASS_TUBE:
+			case GRADIENT:
+			case BRICKS:
+			case DOTS:
+			case ZONES:
+			case COLUMN_3D:
+			case TOWER:
+				img = StaticBars.render(style, fill, rows);
+				break;
 			case FLAMES:
 				img = FlameBar.render(fill, seconds, rows);
 				break;
@@ -639,6 +651,16 @@ public final class Compositor implements FrameSink, AutoCloseable
 					case EQUALIZER:
 					case STARFIELD:
 					case VINE:
+					case PILLAR:
+					case SEGMENTS:
+					case THERMOMETER:
+					case GLASS_TUBE:
+					case GRADIENT:
+					case BRICKS:
+					case DOTS:
+					case ZONES:
+					case COLUMN_3D:
+					case TOWER:
 						BarLabel.peakRow(img, (int) Math.floor(AnimatedBar.top(peak, rows)));
 						break;
 					default:

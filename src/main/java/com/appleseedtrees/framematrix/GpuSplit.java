@@ -121,6 +121,17 @@ final class GpuSplit
 			case STARFIELD:
 			case VINE:
 				return ExtraBars.render(style, card.fill, play, Side.LEFT, PANEL_ROWS);
+			case PILLAR:
+			case SEGMENTS:
+			case THERMOMETER:
+			case GLASS_TUBE:
+			case GRADIENT:
+			case BRICKS:
+			case DOTS:
+			case ZONES:
+			case COLUMN_3D:
+			case TOWER:
+				return StaticBars.render(style, card.fill, PANEL_ROWS);
 			case FLAMES:
 				return FlameBar.render(card.fill, seconds, PANEL_ROWS);
 			case RAIN:
