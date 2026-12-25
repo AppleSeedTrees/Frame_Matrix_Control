@@ -22,7 +22,7 @@ import javax.swing.WindowConstants;
 
 /**
  * The app's window: a live preview of both modules, what each side shows, and
- * tabs under them: Display, System monitoring, OSRS, Animations and Timer. Closing it hides it; the displays keep
+ * tabs under them: Display, Time and weather, OSRS, Animations and Timer. Closing it hides it; the displays keep
  * running until Quit.
  */
 final class MainWindow extends JFrame
@@ -35,7 +35,13 @@ final class MainWindow extends JFrame
 	private final Map<Side, MatrixPreview> previews = new EnumMap<>(Side.class);
 	private final Map<Side, JLabel> portLabels = new EnumMap<>(Side.class);
 	private final Map<Side, JLabel> readingLabels = new EnumMap<>(Side.class);
-	private final Map<Side, JComboBox<Style>> stylePickers = new EnumMap<>(Side.class);
+	private final Map<Side, JComboBox<Object>> stylePickers = new EnumMap<>(Side.class);
+	/** Under the clock and weather looks: where the app thinks you are. */
+	private final Map<Side, java.util.List<JLabel>> placeNotes = new EnumMap<>(Side.class);
+	/** Beside "Auto: rotate readings": how long each reading shows. */
+	private final Map<Side, javax.swing.JSpinner> autoSpinners = new EnumMap<>(Side.class);
+	private final JLabel weatherStatusLabel = new JLabel(" ");
+	private final JLabel sunStatusLabel = new JLabel(" ");
 	private final JLabel brightnessLabel = new JLabel();
 	private final JLabel contrastLabel = new JLabel();
 	private final javax.swing.JTabbedPane tabs = new javax.swing.JTabbedPane();
@@ -150,8 +156,6 @@ final class MainWindow extends JFrame
 		c.insets = new Insets(0, 0, 10, 0);
 		p.add(preview, c);
 
-		c.insets = new Insets(0, 0, 4, 0);
-		p.add(new JLabel("Shows"), c);
 		// Two pickers: the group (System monitoring, OSRS, Animations, Other), then what in it.
 		JComboBox<Source.Category> category = new JComboBox<>(Source.Category.values());
 		category.setSelectedItem(settings.source(side).category());
@@ -185,17 +189,31 @@ final class MainWindow extends JFrame
 			filling[0] = false;
 		};
 		fillPicker.run();
-		c.insets = new Insets(0, 0, 4, 0);
 		c.fill = GridBagConstraints.HORIZONTAL;
+		c.insets = new Insets(0, 2, 1, 0);
+		p.add(caption("Group"), c);
+		c.insets = new Insets(0, 0, 6, 0);
 		p.add(category, c);
+		c.insets = new Insets(0, 2, 1, 0);
+		p.add(caption("Shows"), c);
 		c.insets = new Insets(0, 0, 6, 0);
 		p.add(picker, c);
 
-		JComboBox<Style> style = new JComboBox<>(Style.values());
-		style.setSelectedItem(settings.style(side));
+		JComboBox<Object> style = GroupedCombo.of(GroupedCombo.styleGroups(), settings.style(side), Style.class,
+			chosen -> settings.setStyle(side, chosen));
 		style.setToolTipText("How the reading is drawn");
-		style.addActionListener(e -> settings.setStyle(side, (Style) style.getSelectedItem()));
 		stylePickers.put(side, style);
+
+		// Beside "Auto: rotate readings": how long each reading shows (the same for both sides).
+		javax.swing.JSpinner autoSeconds = new javax.swing.JSpinner(
+			new javax.swing.SpinnerNumberModel(settings.autoSeconds(), 3, 120, 1));
+		autoSeconds.setToolTipText("How long each reading shows before the next");
+		autoSeconds.addChangeListener(e -> settings.setAutoSeconds((Integer) autoSeconds.getValue()));
+		autoSpinners.put(side, autoSeconds);
+		JPanel autoRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
+		autoRow.add(new JLabel("Rotate every"));
+		autoRow.add(autoSeconds);
+		autoRow.add(new JLabel("seconds"));
 
 		// Under the style: an icon at the top of the bar, and a line at the recent peak.
 		javax.swing.JCheckBox icon = new javax.swing.JCheckBox("Icon", settings.icon(side));
@@ -210,7 +228,10 @@ final class MainWindow extends JFrame
 		extras.add(icon);
 		extras.add(Box.createHorizontalStrut(12));
 		extras.add(peakLine);
-		styleCard.add(extras, BorderLayout.SOUTH);
+		JPanel under = new JPanel(new BorderLayout(0, 2));
+		under.add(autoRow, BorderLayout.NORTH);
+		under.add(extras, BorderLayout.SOUTH);
+		styleCard.add(under, BorderLayout.SOUTH);
 
 		// Compact view: one picker per bar, side by side.
 		JPanel compactRow = new JPanel(new java.awt.GridLayout(1, 2, 6, 0));
@@ -224,49 +245,28 @@ final class MainWindow extends JFrame
 			compactRow.add(bar);
 		}
 
-		// Clock: its look, and where you are when the look follows the sun.
-		JComboBox<ClockStyle> clockStyle = new JComboBox<>(ClockStyle.values());
-		clockStyle.setMaximumRowCount(ClockStyle.values().length);
-		clockStyle.setSelectedItem(settings.clockStyle(side));
+		// Clock: its look, and, for the sun clocks, where the app thinks you are.
+		JLabel clockPlace = placeNote(side);
+		JComboBox<Object> clockStyle = GroupedCombo.of(GroupedCombo.clockGroups(), settings.clockStyle(side),
+			ClockStyle.class, chosen ->
+			{
+				settings.setClockStyle(side, chosen);
+				clockPlace.setVisible(chosen.usesSun());
+			});
 		clockStyle.setToolTipText("How the clock looks");
-		JPanel where = sunPlaceRow();
-		clockStyle.addActionListener(e ->
-		{
-			ClockStyle chosen = (ClockStyle) clockStyle.getSelectedItem();
-			settings.setClockStyle(side, chosen);
-			where.setVisible(chosen.usesSun());
-		});
-		where.setVisible(settings.clockStyle(side).usesSun());
+		clockPlace.setVisible(settings.clockStyle(side).usesSun());
 		JPanel clockCard = new JPanel(new BorderLayout(0, 2));
 		clockCard.add(clockStyle, BorderLayout.NORTH);
-		clockCard.add(where, BorderLayout.SOUTH);
+		clockCard.add(clockPlace, BorderLayout.SOUTH);
 
-		// Weather: its look, degrees C or F, where you are, and the credit Open-Meteo asks for.
+		// Weather: its look, where the app thinks you are, and the credit Open-Meteo asks for.
 		JComboBox<WeatherStyle> weatherStyle = new JComboBox<>(WeatherStyle.values());
 		weatherStyle.setSelectedItem(settings.weatherStyle(side));
 		weatherStyle.setToolTipText("How the weather looks");
 		weatherStyle.addActionListener(e -> settings.setWeatherStyle(side, (WeatherStyle) weatherStyle.getSelectedItem()));
-		JComboBox<String> unit = new JComboBox<>(new String[] {"\u00B0C", "\u00B0F"});
-		unit.setSelectedIndex(settings.fahrenheit() ? 1 : 0);
-		unit.setToolTipText("Degrees Celsius or Fahrenheit (both sides)");
-		unit.addActionListener(e ->
-		{
-			settings.setFahrenheit(unit.getSelectedIndex() == 1);
-			for (JComboBox<String> other : unitPickers)
-			{
-				if (other != unit && other.getSelectedIndex() != unit.getSelectedIndex())
-				{
-					other.setSelectedIndex(unit.getSelectedIndex());
-				}
-			}
-		});
-		unitPickers.add(unit);
-		JPanel weatherTop = new JPanel(new BorderLayout(4, 0));
-		weatherTop.add(weatherStyle, BorderLayout.CENTER);
-		weatherTop.add(unit, BorderLayout.EAST);
 		JPanel weatherCard = new JPanel(new BorderLayout(0, 2));
-		weatherCard.add(weatherTop, BorderLayout.NORTH);
-		weatherCard.add(sunPlaceRow(), BorderLayout.CENTER);
+		weatherCard.add(weatherStyle, BorderLayout.NORTH);
+		weatherCard.add(placeNote(side), BorderLayout.CENTER);
 		weatherCard.add(creditLink(), BorderLayout.SOUTH);
 
 		JComboBox<DateStyle> dateStyle = new JComboBox<>(DateStyle.values());
@@ -280,11 +280,16 @@ final class MainWindow extends JFrame
 		java.awt.CardLayout cards = new java.awt.CardLayout();
 		JPanel options = new JPanel(cards);
 		options.add(styleCard, "style");
-		options.add(compactRow, "compact");
+		JPanel compactCard = new JPanel(new BorderLayout());
+		compactCard.add(compactRow, BorderLayout.NORTH);
+		options.add(compactCard, "compact");
 		options.add(clockCard, "clock");
 		options.add(dateCard, "date");
 		options.add(weatherCard, "weather");
 		options.add(new JPanel(), "none");
+		JLabel lookCaption = caption("Look");
+		c.insets = new Insets(0, 2, 1, 0);
+		p.add(lookCaption, c);
 		c.insets = new Insets(0, 0, 4, 0);
 		p.add(options, c);
 
@@ -298,6 +303,9 @@ final class MainWindow extends JFrame
 				: chosen == Source.WEATHER ? "weather"
 				: "style");
 			boolean auto = chosen == Source.AUTO_ROTATE || chosen == Source.AUTO_UNUSUAL;
+			lookCaption.setText(chosen == Source.COMPACT ? "Readings" : "Look");
+			lookCaption.setVisible(chosen != Source.ANIMATION && chosen != Source.APPS && chosen != Source.OFF);
+			autoRow.setVisible(chosen == Source.AUTO_ROTATE);
 			style.setEnabled(chosen.metric() != null || chosen == Source.GPU_SPLIT || auto);
 			// Auto mode always shows the icon, since the reading changes under you.
 			icon.setEnabled(chosen.metric() != null);
@@ -346,7 +354,10 @@ final class MainWindow extends JFrame
 
 		JLabel reading = new JLabel(" ");
 		reading.setFont(reading.getFont().deriveFont(reading.getFont().getSize2D() - 1f));
-		reading.setPreferredSize(new java.awt.Dimension(240, reading.getPreferredSize().height));
+		// Room for two lines, so a long line wraps instead of being cut off, and the layout doesn't jump.
+		int lineHeight = reading.getFontMetrics(reading.getFont()).getHeight();
+		reading.setPreferredSize(new java.awt.Dimension(240, lineHeight * 2 + 4));
+		reading.setVerticalAlignment(SwingConstants.TOP);
 		reading.setHorizontalAlignment(SwingConstants.CENTER);
 		readingLabels.put(side, reading);
 		c.insets = new Insets(0, 0, 0, 0);
@@ -354,8 +365,46 @@ final class MainWindow extends JFrame
 		return p;
 	}
 
-	/** Both sides' C/F pickers, kept in step. */
-	private final java.util.List<JComboBox<String>> unitPickers = new java.util.ArrayList<>();
+	/** A small grey caption over a menu, such as "Group". */
+	private static JLabel caption(String text)
+	{
+		JLabel l = new JLabel(text);
+		l.setFont(l.getFont().deriveFont(l.getFont().getSize2D() - 1f));
+		l.setEnabled(false);
+		l.setHorizontalAlignment(SwingConstants.LEFT);
+		return l;
+	}
+
+	/** A line under a clock or weather look saying where the app thinks you are; refreshed with the window. */
+	private JLabel placeNote(Side side)
+	{
+		JLabel l = caption(placeText());
+		placeNotes.computeIfAbsent(side, k -> new java.util.ArrayList<>()).add(l);
+		return l;
+	}
+
+	private String placeText()
+	{
+		double lat = settings.latitude();
+		double lon = settings.longitude();
+		if (!Double.isFinite(lat) || !Double.isFinite(lon))
+		{
+			return "Location not set: Time and weather tab";
+		}
+		String name = settings.placeName();
+		return "Location: " + (name.isEmpty() ? String.format(java.util.Locale.ROOT, "%.2f, %.2f", lat, lon) : name);
+	}
+
+	/** Text for the line under a module, wrapped so a long line isn't cut off. */
+	private static String wrap(String text)
+	{
+		if (text == null || text.isBlank())
+		{
+			return " ";
+		}
+		String safe = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+		return "<html><div style='text-align:center;width:200px'>" + safe + "</div></html>";
+	}
 
 	/** "Weather data by Open-Meteo.com", opening their site, as their licence asks. */
 	private JLabel creditLink()
@@ -384,30 +433,103 @@ final class MainWindow extends JFrame
 		return credit;
 	}
 
-	/** The sun clocks' place: latitude and longitude boxes, shared by both sides. */
-	private final java.util.List<javax.swing.JTextField[]> placeFields = new java.util.ArrayList<>();
-
-	private JPanel sunPlaceRow()
+	/**
+	 * Where you are (searched by town, or typed as numbers), degrees C or F, and
+	 * how the forecast and today's sunrise and sunset stand. Used by the weather
+	 * and the two sun clocks.
+	 */
+	private JPanel timeControls()
 	{
-		javax.swing.JTextField lat = new javax.swing.JTextField(6);
-		javax.swing.JTextField lon = new javax.swing.JTextField(6);
-		lat.setToolTipText("Your latitude, such as 51.5 (north positive). Leave both empty to guess from your time zone.");
-		lon.setToolTipText("Your longitude, such as -0.1 (east positive). Leave both empty to guess from your time zone.");
-		javax.swing.JTextField[] pair = {lat, lon};
-		placeFields.add(pair);
+		JPanel p = new JPanel(new GridBagLayout());
+		GridBagConstraints c = new GridBagConstraints();
+		c.gridy = 0;
+		c.insets = new Insets(0, 0, 6, 8);
+		c.anchor = GridBagConstraints.WEST;
+
+		// Search by town: only the typed name goes to Open-Meteo, and only on Search.
+		javax.swing.JTextField town = new javax.swing.JTextField(14);
+		town.setToolTipText("A town or city, such as Lyon. Press Search, then pick the right one.");
+		JButton search = new JButton("Search");
+		JComboBox<Geocoder.Place> found = new JComboBox<>();
+		found.setVisible(false);
+		JLabel searchNote = caption(" ");
+		Runnable doSearch = () ->
+		{
+			String name = town.getText().trim();
+			if (name.length() < 2)
+			{
+				searchNote.setText("Type at least two letters of a town");
+				return;
+			}
+			search.setEnabled(false);
+			searchNote.setText("Searching\u2026");
+			new Thread(() ->
+			{
+				String note;
+				java.util.List<Geocoder.Place> places = java.util.List.of();
+				try
+				{
+					places = Geocoder.search(name);
+					note = places.isEmpty() ? "No town by that name" : "Pick yours from the list";
+				}
+				catch (Exception ex)
+				{
+					note = "Couldn't reach Open-Meteo's search (" + ex.getMessage() + ")";
+				}
+				java.util.List<Geocoder.Place> result = places;
+				String text = note;
+				javax.swing.SwingUtilities.invokeLater(() ->
+				{
+					found.removeAllItems();
+					for (Geocoder.Place place : result)
+					{
+						found.addItem(place);
+					}
+					found.setSelectedIndex(-1);
+					found.setVisible(!result.isEmpty());
+					searchNote.setText(text);
+					search.setEnabled(true);
+					p.revalidate();
+				});
+			}, "town-search").start();
+		};
+		search.addActionListener(e -> doSearch.run());
+		town.addActionListener(e -> doSearch.run());
+		found.addActionListener(e ->
+		{
+			Geocoder.Place place = (Geocoder.Place) found.getSelectedItem();
+			if (place != null)
+			{
+				settings.setLocation(place.latitude(), place.longitude(), place.label());
+				searchNote.setText("Location set to " + place.label());
+			}
+		});
+		JPanel searchRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
+		searchRow.add(town);
+		searchRow.add(search);
+		searchRow.add(found);
+		addRow(p, c, new JLabel("Find your town"), searchRow);
+		addRow(p, c, new JLabel(" "), searchNote);
+
+		// Or type the numbers.
+		javax.swing.JTextField lat = new javax.swing.JTextField(7);
+		javax.swing.JTextField lon = new javax.swing.JTextField(7);
+		lat.setToolTipText("Latitude, such as 51.5 (north positive)");
+		lon.setToolTipText("Longitude, such as -0.1 (east positive)");
 		Runnable show = () ->
 		{
-			for (javax.swing.JTextField[] f : placeFields)
-			{
-				f[0].setText(Double.isFinite(settings.latitude()) ? Double.toString(settings.latitude()) : "");
-				f[1].setText(Double.isFinite(settings.longitude()) ? Double.toString(settings.longitude()) : "");
-			}
+			lat.setText(Double.isFinite(settings.latitude()) ? Double.toString(settings.latitude()) : "");
+			lon.setText(Double.isFinite(settings.longitude()) ? Double.toString(settings.longitude()) : "");
 		};
 		Runnable commit = () ->
 		{
 			double a = Settings.coordinate(lat.getText(), 90);
 			double b = Settings.coordinate(lon.getText(), 180);
-			settings.setLocation(a, b);
+			boolean same = Double.compare(a, settings.latitude()) == 0 && Double.compare(b, settings.longitude()) == 0;
+			if (!same)
+			{
+				settings.setLocation(a, b);
+			}
 			show.run();
 		};
 		lat.addActionListener(e -> commit.run());
@@ -422,14 +544,39 @@ final class MainWindow extends JFrame
 		};
 		lat.addFocusListener(onLeave);
 		lon.addFocusListener(onLeave);
+		// A search fills the numbers in too.
+		found.addActionListener(e -> show.run());
 		show.run();
-		JPanel row = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 4, 0));
-		row.add(new JLabel("Lat"));
-		row.add(lat);
-		row.add(new JLabel("Lon"));
-		row.add(lon);
-		row.setToolTipText("Where you are, for sunrise and sunset");
-		return row;
+		JButton forget = new JButton("Forget");
+		forget.setToolTipText("Clear the location; the sun clocks then guess from your time zone and the weather stops");
+		forget.addActionListener(e ->
+		{
+			settings.setLocation(Double.NaN, Double.NaN);
+			show.run();
+			searchNote.setText("Location cleared");
+		});
+		JPanel numbers = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
+		numbers.add(new JLabel("Latitude"));
+		numbers.add(lat);
+		numbers.add(new JLabel("Longitude"));
+		numbers.add(lon);
+		numbers.add(forget);
+		addRow(p, c, new JLabel("Or type it"), numbers);
+
+		JComboBox<String> unit = new JComboBox<>(new String[] {"\u00B0C", "\u00B0F"});
+		unit.setSelectedIndex(settings.fahrenheit() ? 1 : 0);
+		unit.setToolTipText("Degrees Celsius or Fahrenheit");
+		unit.addActionListener(e -> settings.setFahrenheit(unit.getSelectedIndex() == 1));
+		JPanel unitRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
+		unitRow.add(unit);
+		addRow(p, c, new JLabel("Units"), unitRow);
+
+		weatherStatusLabel.setFont(weatherStatusLabel.getFont().deriveFont(weatherStatusLabel.getFont().getSize2D() - 1f));
+		addRow(p, c, new JLabel("Weather"), weatherStatusLabel);
+		addRow(p, c, new JLabel(" "), creditLink());
+		sunStatusLabel.setFont(sunStatusLabel.getFont().deriveFont(sunStatusLabel.getFont().getSize2D() - 1f));
+		addRow(p, c, new JLabel("Sun"), sunStatusLabel);
+		return p;
 	}
 
 	private JPanel controls()
@@ -438,7 +585,7 @@ final class MainWindow extends JFrame
 		p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
 
 		tabs.addTab("Display", padded(displayControls()));
-		tabs.addTab("System monitoring", padded(systemControls()));
+		tabs.addTab("Time and weather", padded(timeControls()));
 		tabs.addTab("OSRS", padded(osrsControls()));
 		tabs.addTab("Animations", padded(animationControls()));
 		tabs.addTab("Timer", padded(timerControls()));
@@ -446,7 +593,8 @@ final class MainWindow extends JFrame
 		p.add(tabs);
 		p.add(Box.createVerticalStrut(8));
 
-		JPanel buttons = new JPanel();
+		JPanel buttons = new JPanel(new BorderLayout());
+		JPanel leftButtons = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
 		JButton identify = new JButton("Identify");
 		identify.setToolTipText("Show L and R on the modules for a few seconds");
 		identify.addActionListener(e -> compositor.identify());
@@ -456,9 +604,12 @@ final class MainWindow extends JFrame
 		JButton quitButton = new JButton("Quit");
 		quitButton.setToolTipText("Turn the displays off and stop the app");
 		quitButton.addActionListener(e -> quit.run());
-		buttons.add(identify);
-		buttons.add(swap);
-		buttons.add(quitButton);
+		leftButtons.add(identify);
+		leftButtons.add(swap);
+		buttons.add(leftButtons, BorderLayout.WEST);
+		// Quit sits apart from the others, so it isn't pressed by mistake.
+		buttons.add(quitButton, BorderLayout.EAST);
+		buttons.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, buttons.getPreferredSize().height));
 		p.add(buttons);
 
 		appStatus.setHorizontalAlignment(SwingConstants.CENTER);
@@ -524,27 +675,6 @@ final class MainWindow extends JFrame
 		lightLabel.setFont(lightLabel.getFont().deriveFont(lightLabel.getFont().getSize2D() - 1f));
 		lightRow.add(lightLabel, BorderLayout.CENTER);
 		addRow(p, c, new JLabel("Light"), lightRow);
-
-		return p;
-	}
-
-	/** Settings for the system readings: how long each one shows in auto mode. */
-	private JPanel systemControls()
-	{
-		JPanel p = new JPanel(new GridBagLayout());
-		GridBagConstraints c = new GridBagConstraints();
-		c.gridy = 0;
-		c.insets = new Insets(0, 0, 6, 8);
-		c.anchor = GridBagConstraints.WEST;
-		javax.swing.JSpinner autoSeconds = new javax.swing.JSpinner(
-			new javax.swing.SpinnerNumberModel(settings.autoSeconds(), 3, 120, 1));
-		autoSeconds.setToolTipText("How long each reading shows when a side is set to \"Auto: rotate readings\"");
-		autoSeconds.addChangeListener(e -> settings.setAutoSeconds((Integer) autoSeconds.getValue()));
-		JPanel autoRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
-		autoRow.add(new JLabel("Rotate every"));
-		autoRow.add(autoSeconds);
-		autoRow.add(new JLabel("seconds"));
-		addRow(p, c, new JLabel("Auto"), autoRow);
 
 		return p;
 	}
@@ -793,7 +923,7 @@ final class MainWindow extends JFrame
 		row.add(new JLabel("min"));
 		for (int preset : new int[]{5, 15, 25})
 		{
-			JButton b = new JButton(preset + "");
+			JButton b = new JButton(preset + " min");
 			b.setToolTipText("Start a " + preset + " minute timer");
 			b.addActionListener(e ->
 			{
@@ -903,8 +1033,19 @@ final class MainWindow extends JFrame
 				Metric b = settings.compact(side, 1);
 				text = a.brief(compositor.reading(a)) + "  |  " + b.brief(compositor.reading(b));
 			}
-			readingLabels.get(side).setText(text);
+			readingLabels.get(side).setText(wrap(text));
+			for (JLabel note : placeNotes.getOrDefault(side, java.util.List.of()))
+			{
+				note.setText(placeText());
+			}
+			javax.swing.JSpinner spinner = autoSpinners.get(side);
+			if (spinner != null && !spinner.getValue().equals(settings.autoSeconds()))
+			{
+				spinner.setValue(settings.autoSeconds());
+			}
 		}
+		weatherStatusLabel.setText(compositor.weatherStatus());
+		sunStatusLabel.setText(compositor.sunText());
 		gameLabel.setText(gameStatus.get());
 		lightLabel.setText(lightStatus.get());
 		CountdownTimer timer = compositor.countdown();
@@ -919,6 +1060,8 @@ final class MainWindow extends JFrame
 		tabs.setTitleAt(TIMER_TAB, counting ? "Timer  " + CountdownTimer.clockText(timer.remainingMs())
 			+ (state == CountdownTimer.State.PAUSED ? " (paused)" : "") : "Timer");
 		appStatus.setText(snap.appSending ? "An app (RuneLite) is sending images." : "No app is sending images right now.");
+		// Only worth saying while a side shows images from apps.
+		appStatus.setVisible(settings.source(Side.LEFT) == Source.APPS || settings.source(Side.RIGHT) == Source.APPS);
 	}
 
 	/** Bring the window to the front. Call on the Swing thread. */

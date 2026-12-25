@@ -63,6 +63,8 @@ public final class Settings
 	/** Where the sun clocks work out sunrise and sunset; NaN until the user sets it, so the app guesses from the time zone. */
 	private double latitude = Double.NaN;
 	private double longitude = Double.NaN;
+	/** The place's name as the user picked it from a search, such as "Geneva, Switzerland"; empty for typed numbers. */
+	private String placeName = "";
 	/** How fast every animation plays, as a percent of normal. */
 	public static final int DEFAULT_ANIMATION_SPEED = 100;
 	public static final int MIN_ANIMATION_SPEED = 25;
@@ -112,6 +114,7 @@ public final class Settings
 		fahrenheit = "fahrenheit".equalsIgnoreCase(p.getProperty("weather.unit", "celsius").trim());
 		latitude = coordinate(p.getProperty("sun.latitude"), 90);
 		longitude = coordinate(p.getProperty("sun.longitude"), 180);
+		placeName = Double.isFinite(latitude) && Double.isFinite(longitude) ? p.getProperty("sun.place", "").trim() : "";
 		try
 		{
 			brightness = clampBrightness(Integer.parseInt(p.getProperty("brightness", "" + DEFAULT_BRIGHTNESS).trim()));
@@ -551,10 +554,23 @@ public final class Settings
 	/** Set where the sun clocks work out sunrise and sunset; NaN for either clears both, so the app guesses again. */
 	public synchronized void setLocation(double lat, double lon)
 	{
+		setLocation(lat, lon, "");
+	}
+
+	/** Set the place with the name a search gave it, shown in the window. */
+	public synchronized void setLocation(double lat, double lon, String name)
+	{
 		boolean ok = Double.isFinite(lat) && Double.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
 		latitude = ok ? lat : Double.NaN;
 		longitude = ok ? lon : Double.NaN;
+		placeName = ok && name != null ? name.trim() : "";
 		save();
+	}
+
+	/** The place's name from a search, or empty. */
+	public synchronized String placeName()
+	{
+		return placeName;
 	}
 
 	/** The reading in compact bar {@code slot} (0 = left bar, 1 = right bar). */
@@ -676,6 +692,10 @@ public final class Settings
 		{
 			p.setProperty("sun.latitude", Double.toString(latitude));
 			p.setProperty("sun.longitude", Double.toString(longitude));
+			if (!placeName.isEmpty())
+			{
+				p.setProperty("sun.place", placeName);
+			}
 		}
 		p.setProperty("brightness", Integer.toString(brightness));
 		p.setProperty("contrast", Integer.toString(contrast));
