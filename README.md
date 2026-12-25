@@ -83,6 +83,19 @@ java -jar frame-matrix-control-<version>-all.jar
 
 [dist/frame-matrix-control.service](dist/frame-matrix-control.service) is a systemd user service that starts the jar at login; the steps are at the top of the file.
 
+### Arch, CachyOS and other Arch-based systems
+
+The package isn't on the AUR yet, because the AUR isn't taking new accounts for now. Until it is, build the same package from this repository. It downloads the jar from the latest release listed in the PKGBUILD and installs a menu entry, the udev rule and the systemd user service:
+
+```sh
+git clone https://github.com/AppleSeedTrees/Frame_Matrix_Control.git
+cd Frame_Matrix_Control/packaging/aur
+makepkg -si
+sudo udevadm control --reload && sudo udevadm trigger
+```
+
+To update, run `git pull` in the clone and `makepkg -si` again. Then start it with `frame-matrix-control`.
+
 ## What works where
 
 The app is developed on a Framework 16 with CachyOS and KDE Plasma, and everything works there. Other systems are less tested:
@@ -102,7 +115,7 @@ If something doesn't work on your system, please [open an issue](https://github.
 
 ## Command line
 
-Run `frame-matrix-control` (AUR), `/opt/frame-matrix-control/bin/frame-matrix-control` (.deb or .rpm) or `java -jar frame-matrix-control-<version>-all.jar` with one of these:
+Run `frame-matrix-control` (Arch package), `/opt/frame-matrix-control/bin/frame-matrix-control` (.deb or .rpm) or `java -jar frame-matrix-control-<version>-all.jar` with one of these:
 
 ```sh
 frame-matrix-control              # open the window
