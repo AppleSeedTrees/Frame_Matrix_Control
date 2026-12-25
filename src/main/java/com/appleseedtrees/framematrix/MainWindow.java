@@ -241,6 +241,34 @@ final class MainWindow extends JFrame
 		clockCard.add(clockStyle, BorderLayout.NORTH);
 		clockCard.add(where, BorderLayout.SOUTH);
 
+		// Weather: its look, degrees C or F, where you are, and the credit Open-Meteo asks for.
+		JComboBox<WeatherStyle> weatherStyle = new JComboBox<>(WeatherStyle.values());
+		weatherStyle.setSelectedItem(settings.weatherStyle(side));
+		weatherStyle.setToolTipText("How the weather looks");
+		weatherStyle.addActionListener(e -> settings.setWeatherStyle(side, (WeatherStyle) weatherStyle.getSelectedItem()));
+		JComboBox<String> unit = new JComboBox<>(new String[] {"\u00B0C", "\u00B0F"});
+		unit.setSelectedIndex(settings.fahrenheit() ? 1 : 0);
+		unit.setToolTipText("Degrees Celsius or Fahrenheit (both sides)");
+		unit.addActionListener(e ->
+		{
+			settings.setFahrenheit(unit.getSelectedIndex() == 1);
+			for (JComboBox<String> other : unitPickers)
+			{
+				if (other != unit && other.getSelectedIndex() != unit.getSelectedIndex())
+				{
+					other.setSelectedIndex(unit.getSelectedIndex());
+				}
+			}
+		});
+		unitPickers.add(unit);
+		JPanel weatherTop = new JPanel(new BorderLayout(4, 0));
+		weatherTop.add(weatherStyle, BorderLayout.CENTER);
+		weatherTop.add(unit, BorderLayout.EAST);
+		JPanel weatherCard = new JPanel(new BorderLayout(0, 2));
+		weatherCard.add(weatherTop, BorderLayout.NORTH);
+		weatherCard.add(sunPlaceRow(), BorderLayout.CENTER);
+		weatherCard.add(creditLink(), BorderLayout.SOUTH);
+
 		JComboBox<DateStyle> dateStyle = new JComboBox<>(DateStyle.values());
 		dateStyle.setSelectedItem(settings.dateStyle(side));
 		dateStyle.setToolTipText("How the date looks");
@@ -255,6 +283,7 @@ final class MainWindow extends JFrame
 		options.add(compactRow, "compact");
 		options.add(clockCard, "clock");
 		options.add(dateCard, "date");
+		options.add(weatherCard, "weather");
 		options.add(new JPanel(), "none");
 		c.insets = new Insets(0, 0, 4, 0);
 		p.add(options, c);
@@ -266,6 +295,7 @@ final class MainWindow extends JFrame
 				: chosen == Source.ANIMATION ? "none"
 				: chosen == Source.CLOCK ? "clock"
 				: chosen == Source.DATE ? "date"
+				: chosen == Source.WEATHER ? "weather"
 				: "style");
 			boolean auto = chosen == Source.AUTO_ROTATE || chosen == Source.AUTO_UNUSUAL;
 			style.setEnabled(chosen.metric() != null || chosen == Source.GPU_SPLIT || auto);
@@ -322,6 +352,36 @@ final class MainWindow extends JFrame
 		c.insets = new Insets(0, 0, 0, 0);
 		p.add(reading, c);
 		return p;
+	}
+
+	/** Both sides' C/F pickers, kept in step. */
+	private final java.util.List<JComboBox<String>> unitPickers = new java.util.ArrayList<>();
+
+	/** "Weather data by Open-Meteo.com", opening their site, as their licence asks. */
+	private JLabel creditLink()
+	{
+		JLabel credit = new JLabel("<html><a href=''>Weather data by Open-Meteo.com</a></html>");
+		credit.setToolTipText("https://open-meteo.com/ (CC BY 4.0)");
+		credit.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+		credit.addMouseListener(new java.awt.event.MouseAdapter()
+		{
+			@Override
+			public void mouseClicked(java.awt.event.MouseEvent e)
+			{
+				try
+				{
+					if (java.awt.Desktop.isDesktopSupported())
+					{
+						java.awt.Desktop.getDesktop().browse(java.net.URI.create("https://open-meteo.com/"));
+					}
+				}
+				catch (Exception ignored)
+				{
+					// No browser to open: the tooltip still shows the address.
+				}
+			}
+		});
+		return credit;
 	}
 
 	/** The sun clocks' place: latitude and longitude boxes, shared by both sides. */
@@ -824,6 +884,14 @@ final class MainWindow extends JFrame
 			{
 				Metric shown = compositor.autoShowing(side);
 				text = shown == null ? " " : "Auto: " + shown.brief(compositor.reading(shown));
+			}
+			else if (source == Source.WEATHER)
+			{
+				text = compositor.weatherStatus();
+			}
+			else if (source == Source.CLOCK && settings.clockStyle(side).usesSun())
+			{
+				text = compositor.sunText();
 			}
 			else if (source == Source.CORES)
 			{
