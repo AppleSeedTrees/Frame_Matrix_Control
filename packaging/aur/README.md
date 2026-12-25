@@ -21,6 +21,8 @@ sudo udevadm control --reload && sudo udevadm trigger
 
 Publishing needs your own AUR account, so this is a step for you:
 
+The AUR stopped taking new accounts after a wave of malware uploads in 2026, and hadn't reopened sign-ups as of December 2026. Until it does, people on Arch can use **Try it locally** above.
+
 1. Make an account at https://aur.archlinux.org/register and add your SSH public key under **My Account**.
 2. Clone the empty package: `git clone ssh://aur@aur.archlinux.org/frame-matrix-control-bin.git`
 3. Copy `PKGBUILD` into it, then run `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO`.
