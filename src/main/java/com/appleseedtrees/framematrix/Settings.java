@@ -54,6 +54,12 @@ public final class Settings
 	/** Saved as a key: a built-in animation's name, or "custom:" and the name of one the user drew. */
 	private String lockAnimation = key(Animation.BREATHING);
 	private final Map<Side, String> animations = new EnumMap<>(Side.class);
+	/** How each side's clock and date look when it shows one. */
+	private final Map<Side, ClockStyle> clockStyles = new EnumMap<>(Side.class);
+	private final Map<Side, DateStyle> dateStyles = new EnumMap<>(Side.class);
+	/** Where the sun clocks work out sunrise and sunset; NaN until the user sets it, so the app guesses from the time zone. */
+	private double latitude = Double.NaN;
+	private double longitude = Double.NaN;
 	/** How fast every animation plays, as a percent of normal. */
 	public static final int DEFAULT_ANIMATION_SPEED = 100;
 	public static final int MIN_ANIMATION_SPEED = 25;
@@ -96,7 +102,11 @@ public final class Settings
 			compact.put(side, parseCompact(p.getProperty(side.label() + ".compact"), side));
 			animations.put(side, animationKey(p.getProperty(side.label() + ".animation"),
 				side == Side.LEFT ? Animation.WAVES : Animation.RAIN));
+			clockStyles.put(side, ClockStyle.parse(p.getProperty(side.label() + ".clock"), ClockStyle.SMALL_DIGITS));
+			dateStyles.put(side, DateStyle.parse(p.getProperty(side.label() + ".date"), DateStyle.DAY_OVER_MONTH));
 		}
+		latitude = coordinate(p.getProperty("sun.latitude"), 90);
+		longitude = coordinate(p.getProperty("sun.longitude"), 180);
 		try
 		{
 			brightness = clampBrightness(Integer.parseInt(p.getProperty("brightness", "" + DEFAULT_BRIGHTNESS).trim()));
@@ -152,6 +162,24 @@ public final class Settings
 		catch (NumberFormatException e)
 		{
 			batteryLevel = DEFAULT_BATTERY_LEVEL;
+		}
+	}
+
+	/** A saved latitude or longitude, or NaN when it is missing, not a number or out of range. */
+	static double coordinate(String value, double limit)
+	{
+		if (value == null || value.isBlank())
+		{
+			return Double.NaN;
+		}
+		try
+		{
+			double v = Double.parseDouble(value.trim().replace(',', '.'));
+			return Double.isFinite(v) && Math.abs(v) <= limit ? v : Double.NaN;
+		}
+		catch (NumberFormatException e)
+		{
+			return Double.NaN;
 		}
 	}
 
@@ -450,6 +478,51 @@ public final class Settings
 		save();
 	}
 
+	/** How this side's clock looks when its source is {@link Source#CLOCK}. */
+	public synchronized ClockStyle clockStyle(Side side)
+	{
+		return clockStyles.get(side);
+	}
+
+	public synchronized void setClockStyle(Side side, ClockStyle style)
+	{
+		clockStyles.put(side, style);
+		save();
+	}
+
+	/** How this side's date looks when its source is {@link Source#DATE}. */
+	public synchronized DateStyle dateStyle(Side side)
+	{
+		return dateStyles.get(side);
+	}
+
+	public synchronized void setDateStyle(Side side, DateStyle style)
+	{
+		dateStyles.put(side, style);
+		save();
+	}
+
+	/** The latitude the sun clocks use, or NaN when the user hasn't set one. */
+	public synchronized double latitude()
+	{
+		return latitude;
+	}
+
+	/** The longitude the sun clocks use, east positive, or NaN when the user hasn't set one. */
+	public synchronized double longitude()
+	{
+		return longitude;
+	}
+
+	/** Set where the sun clocks work out sunrise and sunset; NaN for either clears both, so the app guesses again. */
+	public synchronized void setLocation(double lat, double lon)
+	{
+		boolean ok = Double.isFinite(lat) && Double.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+		latitude = ok ? lat : Double.NaN;
+		longitude = ok ? lon : Double.NaN;
+		save();
+	}
+
 	/** The reading in compact bar {@code slot} (0 = left bar, 1 = right bar). */
 	public synchronized Metric compact(Side side, int slot)
 	{
@@ -560,6 +633,13 @@ public final class Settings
 			Metric[] c = compact.get(e.getKey());
 			p.setProperty(e.getKey().label() + ".compact", c[0].name().toLowerCase() + "," + c[1].name().toLowerCase());
 			p.setProperty(e.getKey().label() + ".animation", animations.get(e.getKey()));
+			p.setProperty(e.getKey().label() + ".clock", clockStyles.get(e.getKey()).name().toLowerCase());
+			p.setProperty(e.getKey().label() + ".date", dateStyles.get(e.getKey()).name().toLowerCase());
+		}
+		if (Double.isFinite(latitude) && Double.isFinite(longitude))
+		{
+			p.setProperty("sun.latitude", Double.toString(latitude));
+			p.setProperty("sun.longitude", Double.toString(longitude));
 		}
 		p.setProperty("brightness", Integer.toString(brightness));
 		p.setProperty("contrast", Integer.toString(contrast));

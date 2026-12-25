@@ -1,7 +1,11 @@
 package com.appleseedtrees.framematrix;
 
 import java.time.Clock;
-import java.time.LocalTime;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.concurrent.Executors;
@@ -372,7 +376,13 @@ public final class Compositor implements FrameSink, AutoCloseable
 				Playable animation = library.resolve(settings.animationKey(side));
 				return animation == null ? null : animation.render(playSeconds, side);
 			case CLOCK:
-				return ClockFace.render(LocalTime.now(clock));
+			{
+				LocalDateTime now = LocalDateTime.now(clock);
+				ClockStyle clockStyle = settings.clockStyle(side);
+				return Clocks.render(clockStyle, now, side, clockStyle.usesSun() ? sunToday(now.toLocalDate()) : null);
+			}
+			case DATE:
+				return DateFaces.render(settings.dateStyle(side), LocalDate.now(clock), clock.millis() % 1000 < 500);
 			case OFF:
 			default:
 				return null;
@@ -424,6 +434,39 @@ public final class Compositor implements FrameSink, AutoCloseable
 	double playSeconds()
 	{
 		return playSeconds;
+	}
+
+	private SunTimes sun;
+	private String sunKey;
+
+	/** Today's sunrise and sunset where the user is, worked out once a day (or when the place changes). */
+	private SunTimes sunToday(LocalDate date)
+	{
+		Instant now = clock.instant();
+		ZoneId zone = clock.getZone();
+		ZoneOffset offset = zone.getRules().getOffset(now);
+		double[] place = place(settings.latitude(), settings.longitude(), zone.getRules().getStandardOffset(now));
+		String key = date + " " + place[0] + " " + place[1] + " " + offset;
+		if (!key.equals(sunKey))
+		{
+			sun = SunTimes.on(date, place[0], place[1], offset);
+			sunKey = key;
+		}
+		return sun;
+	}
+
+	/**
+	 * The place for sunrise and sunset: the user's, or a guess from the time
+	 * zone (its standard offset gives the longitude; the latitude is taken as 45
+	 * degrees north, about the middle of where most people live).
+	 */
+	static double[] place(double latitude, double longitude, ZoneOffset standard)
+	{
+		if (Double.isFinite(latitude) && Double.isFinite(longitude))
+		{
+			return new double[] {latitude, longitude};
+		}
+		return new double[] {45, standard.getTotalSeconds() / 3600.0 * 15};
 	}
 
 	private double animationSeconds()

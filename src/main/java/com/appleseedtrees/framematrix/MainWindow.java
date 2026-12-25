@@ -224,11 +224,37 @@ final class MainWindow extends JFrame
 			compactRow.add(bar);
 		}
 
+		// Clock: its look, and where you are when the look follows the sun.
+		JComboBox<ClockStyle> clockStyle = new JComboBox<>(ClockStyle.values());
+		clockStyle.setMaximumRowCount(ClockStyle.values().length);
+		clockStyle.setSelectedItem(settings.clockStyle(side));
+		clockStyle.setToolTipText("How the clock looks");
+		JPanel where = sunPlaceRow();
+		clockStyle.addActionListener(e ->
+		{
+			ClockStyle chosen = (ClockStyle) clockStyle.getSelectedItem();
+			settings.setClockStyle(side, chosen);
+			where.setVisible(chosen.usesSun());
+		});
+		where.setVisible(settings.clockStyle(side).usesSun());
+		JPanel clockCard = new JPanel(new BorderLayout(0, 2));
+		clockCard.add(clockStyle, BorderLayout.NORTH);
+		clockCard.add(where, BorderLayout.SOUTH);
+
+		JComboBox<DateStyle> dateStyle = new JComboBox<>(DateStyle.values());
+		dateStyle.setSelectedItem(settings.dateStyle(side));
+		dateStyle.setToolTipText("How the date looks");
+		dateStyle.addActionListener(e -> settings.setDateStyle(side, (DateStyle) dateStyle.getSelectedItem()));
+		JPanel dateCard = new JPanel(new BorderLayout());
+		dateCard.add(dateStyle, BorderLayout.NORTH);
+
 		// The row under "Shows" holds the style picker or the compact pickers.
 		java.awt.CardLayout cards = new java.awt.CardLayout();
 		JPanel options = new JPanel(cards);
 		options.add(styleCard, "style");
 		options.add(compactRow, "compact");
+		options.add(clockCard, "clock");
+		options.add(dateCard, "date");
 		options.add(new JPanel(), "none");
 		c.insets = new Insets(0, 0, 4, 0);
 		p.add(options, c);
@@ -236,7 +262,11 @@ final class MainWindow extends JFrame
 		Runnable showOptions = () ->
 		{
 			Source chosen = settings.source(side);
-			cards.show(options, chosen == Source.COMPACT ? "compact" : chosen == Source.ANIMATION ? "none" : "style");
+			cards.show(options, chosen == Source.COMPACT ? "compact"
+				: chosen == Source.ANIMATION ? "none"
+				: chosen == Source.CLOCK ? "clock"
+				: chosen == Source.DATE ? "date"
+				: "style");
 			boolean auto = chosen == Source.AUTO_ROTATE || chosen == Source.AUTO_UNUSUAL;
 			style.setEnabled(chosen.metric() != null || chosen == Source.GPU_SPLIT || auto);
 			// Auto mode always shows the icon, since the reading changes under you.
@@ -292,6 +322,54 @@ final class MainWindow extends JFrame
 		c.insets = new Insets(0, 0, 0, 0);
 		p.add(reading, c);
 		return p;
+	}
+
+	/** The sun clocks' place: latitude and longitude boxes, shared by both sides. */
+	private final java.util.List<javax.swing.JTextField[]> placeFields = new java.util.ArrayList<>();
+
+	private JPanel sunPlaceRow()
+	{
+		javax.swing.JTextField lat = new javax.swing.JTextField(6);
+		javax.swing.JTextField lon = new javax.swing.JTextField(6);
+		lat.setToolTipText("Your latitude, such as 51.5 (north positive). Leave both empty to guess from your time zone.");
+		lon.setToolTipText("Your longitude, such as -0.1 (east positive). Leave both empty to guess from your time zone.");
+		javax.swing.JTextField[] pair = {lat, lon};
+		placeFields.add(pair);
+		Runnable show = () ->
+		{
+			for (javax.swing.JTextField[] f : placeFields)
+			{
+				f[0].setText(Double.isFinite(settings.latitude()) ? Double.toString(settings.latitude()) : "");
+				f[1].setText(Double.isFinite(settings.longitude()) ? Double.toString(settings.longitude()) : "");
+			}
+		};
+		Runnable commit = () ->
+		{
+			double a = Settings.coordinate(lat.getText(), 90);
+			double b = Settings.coordinate(lon.getText(), 180);
+			settings.setLocation(a, b);
+			show.run();
+		};
+		lat.addActionListener(e -> commit.run());
+		lon.addActionListener(e -> commit.run());
+		java.awt.event.FocusAdapter onLeave = new java.awt.event.FocusAdapter()
+		{
+			@Override
+			public void focusLost(java.awt.event.FocusEvent e)
+			{
+				commit.run();
+			}
+		};
+		lat.addFocusListener(onLeave);
+		lon.addFocusListener(onLeave);
+		show.run();
+		JPanel row = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 4, 0));
+		row.add(new JLabel("Lat"));
+		row.add(lat);
+		row.add(new JLabel("Lon"));
+		row.add(lon);
+		row.setToolTipText("Where you are, for sunrise and sunset");
+		return row;
 	}
 
 	private JPanel controls()

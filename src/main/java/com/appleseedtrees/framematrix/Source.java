@@ -39,6 +39,7 @@ public enum Source
 	AUTO_UNUSUAL("Auto: show what's unusual", null, Category.SYSTEM),
 	ANIMATION("Animation", null, Category.ANIMATIONS),
 	CLOCK("Clock", null, Category.OTHER),
+	DATE("Date", null, Category.OTHER),
 	OFF("Off", null, Category.OTHER);
 
 	/** The groups the window shows sources in. */
