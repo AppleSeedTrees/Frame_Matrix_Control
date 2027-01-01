@@ -25,7 +25,7 @@ final class Geocoder
 	/** A place the search found. */
 	record Place(String name, String region, String country, double latitude, double longitude)
 	{
-		/** Such as "Geneva, Geneva, Switzerland", without empty parts or repeats. */
+		/** Such as "Lyon, Rhône, France", without empty parts or repeats. */
 		String label()
 		{
 			StringBuilder b = new StringBuilder(name);

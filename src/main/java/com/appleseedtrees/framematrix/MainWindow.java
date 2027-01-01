@@ -435,8 +435,17 @@ final class MainWindow extends JFrame
 	/** "Weather data by Open-Meteo.com", opening their site, as their licence asks. */
 	private JLabel creditLink()
 	{
-		JLabel credit = new JLabel("<html><a href=''>Weather data by Open-Meteo.com</a></html>");
-		credit.setToolTipText("https://open-meteo.com/ (CC BY 4.0)");
+		return link("Weather data by Open-Meteo.com", "https://open-meteo.com/", "https://open-meteo.com/ (CC BY 4.0)");
+	}
+
+	/** Makes the map's tile source from the tile address; tests and screenshots swap in their own. */
+	static java.util.function.Function<String, MapPicker.TileSource> tileSources = TileStore::new;
+
+	/** A line of text that opens a web page when clicked. */
+	private static JLabel link(String text, String url, String tip)
+	{
+		JLabel credit = new JLabel("<html><a href=''>" + text + "</a></html>");
+		credit.setToolTipText(tip);
 		credit.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
 		credit.addMouseListener(new java.awt.event.MouseAdapter()
 		{
@@ -447,7 +456,7 @@ final class MainWindow extends JFrame
 				{
 					if (java.awt.Desktop.isDesktopSupported())
 					{
-						java.awt.Desktop.getDesktop().browse(java.net.URI.create("https://open-meteo.com/"));
+						java.awt.Desktop.getDesktop().browse(java.net.URI.create(url));
 					}
 				}
 				catch (Exception ignored)
@@ -587,6 +596,101 @@ final class MainWindow extends JFrame
 		numbers.add(new JLabel("Longitude"));
 		numbers.add(lon);
 		numbers.add(forget);
+
+		// Or pick it on a map, in a window of its own so this one doesn't grow. Nothing is
+		// asked of OpenStreetMap until that window opens.
+		JButton onMap = new JButton("Pick on a map\u2026");
+		onMap.setToolTipText("See the location on a map and click to move it. The map comes from OpenStreetMap, which sees the area you look at.");
+		javax.swing.JDialog[] mapWindow = new javax.swing.JDialog[1];
+		MapPicker[] map = new MapPicker[1];
+		JLabel mapPlace = caption(" ");
+		Runnable mapPlaceText = () -> mapPlace.setText(placeText());
+		Runnable mapSync = () ->
+		{
+			mapPlaceText.run();
+			// Only when the place changed, so leaving a box untouched doesn't pull the map back.
+			if (map[0] != null && (Double.compare(map[0].markerLat(), settings.latitude()) != 0
+				|| Double.compare(map[0].markerLon(), settings.longitude()) != 0))
+			{
+				map[0].setMarker(settings.latitude(), settings.longitude(), true);
+			}
+		};
+		onMap.addActionListener(e ->
+		{
+			if (mapWindow[0] == null)
+			{
+				MapPicker picker = new MapPicker(tileSources.apply(settings.mapTiles()));
+				picker.setPreferredSize(new java.awt.Dimension(560, 380));
+				picker.onPick(ll ->
+				{
+					settings.setLocation(ll[0], ll[1]);
+					show.run();
+					found.setSelectedIndex(-1);
+					mapPlaceText.run();
+					searchNote.setText(String.format(java.util.Locale.ROOT, "Location set from the map: %.4f, %.4f", ll[0], ll[1]));
+				});
+				JButton in = new JButton("+");
+				JButton out = new JButton("\u2212");
+				in.setToolTipText("Zoom in");
+				out.setToolTipText("Zoom out");
+				in.addActionListener(ev -> picker.zoomBy(1));
+				out.addActionListener(ev -> picker.zoomBy(-1));
+				JButton close = new JButton("Close");
+				JPanel bottom = new JPanel(new BorderLayout(8, 0));
+				JPanel zoomRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
+				zoomRow.add(in);
+				zoomRow.add(out);
+				JPanel right = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 8, 0));
+				right.add(link("Report a map problem", "https://www.openstreetmap.org/fixthemap",
+					"Tell OpenStreetMap about something wrong on the map"));
+				right.add(close);
+				bottom.add(zoomRow, BorderLayout.WEST);
+				bottom.add(right, BorderLayout.EAST);
+				JPanel content = new JPanel(new BorderLayout(0, 6));
+				content.setBorder(javax.swing.BorderFactory.createEmptyBorder(8, 8, 8, 8));
+				JPanel top = new JPanel(new java.awt.GridLayout(2, 1, 0, 2));
+				top.add(mapPlace);
+				top.add(caption("Click the map to put your location there. Drag to move it, scroll to zoom."));
+				content.add(top, BorderLayout.NORTH);
+				content.add(picker, BorderLayout.CENTER);
+				content.add(bottom, BorderLayout.SOUTH);
+				javax.swing.JDialog dialog = new javax.swing.JDialog(this, "Location on the map", false);
+				dialog.setContentPane(content);
+				dialog.pack();
+				dialog.setLocationRelativeTo(this);
+				close.addActionListener(ev -> dialog.setVisible(false));
+				map[0] = picker;
+				mapWindow[0] = dialog;
+				if (Double.isFinite(settings.latitude()) && Double.isFinite(settings.longitude()))
+				{
+					picker.setMarker(settings.latitude(), settings.longitude(), true);
+				}
+				else
+				{
+					// No place yet: start on the part of the world the time zone points to.
+					double guessLon = java.util.TimeZone.getDefault().getRawOffset() / 3_600_000.0 * 15.0;
+					picker.centerOn(35, guessLon, 3);
+				}
+			}
+			mapPlaceText.run();
+			mapWindow[0].setVisible(true);
+			map[0].requestFocusInWindow();
+		});
+		found.addActionListener(e -> mapSync.run());
+		lat.addActionListener(e -> mapSync.run());
+		lon.addActionListener(e -> mapSync.run());
+		java.awt.event.FocusAdapter mapOnLeave = new java.awt.event.FocusAdapter()
+		{
+			@Override
+			public void focusLost(java.awt.event.FocusEvent e)
+			{
+				mapSync.run();
+			}
+		};
+		lat.addFocusListener(mapOnLeave);
+		lon.addFocusListener(mapOnLeave);
+		forget.addActionListener(e -> mapSync.run());
+		numbers.add(onMap);
 		addRow(p, c, new JLabel("Or type it"), numbers);
 
 		JComboBox<String> unit = new JComboBox<>(new String[] {"\u00B0C", "\u00B0F"});

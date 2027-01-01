@@ -150,7 +150,7 @@ public class WeatherTest
 	private static final class Harness
 	{
 		long now = 1_000_000;
-		double[] place = {46.2, 6.15};
+		double[] place = {48.86, 2.35};
 		boolean wanted = true;
 		boolean fail;
 		final List<String> asked = new ArrayList<>();
@@ -182,7 +182,7 @@ public class WeatherTest
 		h.service.check();
 		assertTrue(h.asked.isEmpty());
 		assertTrue(h.service.status().contains("latitude"));
-		h.place = new double[] {46.2, 6.15};
+		h.place = new double[] {48.86, 2.35};
 		h.service.check();
 		assertEquals(1, h.asked.size());
 		assertNotNull(h.service.latest());
@@ -226,8 +226,8 @@ public class WeatherTest
 	@Test
 	public void thePlaceIsRoundedToAboutAKilometre()
 	{
-		String url = WeatherService.url(46.20481, 6.14316, true);
-		assertTrue(url, url.contains("latitude=46.20&longitude=6.14"));
+		String url = WeatherService.url(48.85661, 2.35222, true);
+		assertTrue(url, url.contains("latitude=48.86&longitude=2.35"));
 		assertTrue(url.contains("temperature_unit=fahrenheit"));
 		assertTrue(url.startsWith("https://api.open-meteo.com/v1/forecast?"));
 		assertFalse(WeatherService.url(1, 2, false).contains("fahrenheit"));
