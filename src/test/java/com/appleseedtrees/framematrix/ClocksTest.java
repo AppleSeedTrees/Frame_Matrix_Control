@@ -20,7 +20,7 @@ import org.junit.Test;
 public class ClocksTest
 {
 	private static final LocalDate DAY = LocalDate.of(2026, 12, 20);
-	private static final SunTimes GENEVA = SunTimes.on(DAY, 46.2, 6.15, ZoneOffset.ofHours(1));
+	private static final SunTimes LONDON = SunTimes.on(DAY, 51.51, -0.13, ZoneOffset.ofHours(0));
 
 	private static int at(byte[] img, int x, int y)
 	{
@@ -39,7 +39,7 @@ public class ClocksTest
 
 	private static byte[] clock(ClockStyle style, String time)
 	{
-		return Clocks.render(style, LocalDateTime.of(DAY, LocalTime.parse(time)), Side.LEFT, GENEVA);
+		return Clocks.render(style, LocalDateTime.of(DAY, LocalTime.parse(time)), Side.LEFT, LONDON);
 	}
 
 	@Test
@@ -52,7 +52,7 @@ public class ClocksTest
 				for (Side side : Side.values())
 				{
 					LocalDateTime t = LocalDateTime.of(DAY, LocalTime.of(minute / 60, minute % 60, minute % 60, 123_000_000));
-					assertTrue(style + " at " + t, lit(Clocks.render(style, t, side, GENEVA)) > 5);
+					assertTrue(style + " at " + t, lit(Clocks.render(style, t, side, LONDON)) > 5);
 				}
 			}
 		}
@@ -76,17 +76,17 @@ public class ClocksTest
 	}
 
 	@Test
-	public void genevaSunriseAndSunsetInDecemberAndJune()
+	public void londonSunriseAndSunsetInDecemberAndJune()
 	{
-		// Published times for Geneva: 8:13 and 16:52 on 20 December, 5:41 and 21:32 on 21 June.
-		assertEquals(8 + 13 / 60.0, GENEVA.rise(), 0.1);
-		assertEquals(16 + 52 / 60.0, GENEVA.set(), 0.1);
-		SunTimes june = SunTimes.on(LocalDate.of(2026, 6, 21), 46.2, 6.15, ZoneOffset.ofHours(2));
-		assertEquals(5 + 41 / 60.0, june.rise(), 0.1);
-		assertEquals(21 + 32 / 60.0, june.set(), 0.1);
-		assertTrue(GENEVA.isDay(12));
-		assertFalse(GENEVA.isDay(20));
-		assertEquals(0.5, GENEVA.progress((GENEVA.rise() + GENEVA.set()) / 2), 0.01);
+		// Published times for London: 8:03 and 15:53 on 20 December, 4:43 and 21:21 on 21 June.
+		assertEquals(8 + 3 / 60.0, LONDON.rise(), 0.1);
+		assertEquals(15 + 53 / 60.0, LONDON.set(), 0.1);
+		SunTimes june = SunTimes.on(LocalDate.of(2026, 6, 21), 51.51, -0.13, ZoneOffset.ofHours(1));
+		assertEquals(4 + 43 / 60.0, june.rise(), 0.1);
+		assertEquals(21 + 21 / 60.0, june.set(), 0.1);
+		assertTrue(LONDON.isDay(12));
+		assertFalse(LONDON.isDay(20));
+		assertEquals(0.5, LONDON.progress((LONDON.rise() + LONDON.set()) / 2), 0.01);
 	}
 
 	@Test
@@ -262,7 +262,7 @@ public class ClocksTest
 	@Test
 	public void coordinatesAreCheckedWhenTyped()
 	{
-		assertEquals(46.2, Settings.coordinate(" 46,2 ", 90), 1e-9);
+		assertEquals(51.5, Settings.coordinate(" 51,5 ", 90), 1e-9);
 		assertTrue(Double.isNaN(Settings.coordinate("north", 90)));
 		assertTrue(Double.isNaN(Settings.coordinate("91", 90)));
 		assertTrue(Double.isNaN(Settings.coordinate("", 180)));
@@ -274,7 +274,7 @@ public class ClocksTest
 		double[] guess = Compositor.place(Double.NaN, Double.NaN, ZoneOffset.ofHours(1));
 		assertEquals(45, guess[0], 1e-9);
 		assertEquals(15, guess[1], 1e-9);
-		double[] set = Compositor.place(46.2, 6.15, ZoneOffset.ofHours(1));
-		assertEquals(6.15, set[1], 1e-9);
+		double[] set = Compositor.place(48.86, 2.35, ZoneOffset.ofHours(1));
+		assertEquals(2.35, set[1], 1e-9);
 	}
 }
