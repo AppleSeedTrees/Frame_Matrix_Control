@@ -70,10 +70,11 @@ public final class Settings
 	private int soundVolume = 60;
 	/** Whether the weather shows degrees Fahrenheit instead of Celsius. */
 	private boolean fahrenheit;
+	private String mapTiles = MapTiles.DEFAULT_URL;
 	/** Where the sun clocks work out sunrise and sunset; NaN until the user sets it, so the app guesses from the time zone. */
 	private double latitude = Double.NaN;
 	private double longitude = Double.NaN;
-	/** The place's name as the user picked it from a search, such as "Geneva, Switzerland"; empty for typed numbers. */
+	/** The place's name as the user picked it from a search, such as "Lyon, France"; empty for typed numbers. */
 	private String placeName = "";
 	/** How fast every animation plays, as a percent of normal. */
 	public static final int DEFAULT_ANIMATION_SPEED = 100;
@@ -122,6 +123,7 @@ public final class Settings
 			weatherStyles.put(side, WeatherStyle.parse(p.getProperty(side.label() + ".weather"), WeatherStyle.TEMPERATURE));
 		}
 		fahrenheit = "fahrenheit".equalsIgnoreCase(p.getProperty("weather.unit", "celsius").trim());
+		mapTiles = MapTiles.cleanUrl(p.getProperty("map.tiles", MapTiles.DEFAULT_URL));
 		alarmOn = "true".equalsIgnoreCase(p.getProperty("alarm.on", "false").trim());
 		try
 		{
@@ -668,6 +670,12 @@ public final class Settings
 		save();
 	}
 
+	/** The map tiles' address, with {z}, {x} and {y}; OpenStreetMap's unless map.tiles in the settings file says otherwise. */
+	public synchronized String mapTiles()
+	{
+		return mapTiles;
+	}
+
 	/** The place's name from a search, or empty. */
 	public synchronized String placeName()
 	{
@@ -789,6 +797,10 @@ public final class Settings
 			p.setProperty(e.getKey().label() + ".weather", weatherStyles.get(e.getKey()).name().toLowerCase());
 		}
 		p.setProperty("weather.unit", fahrenheit ? "fahrenheit" : "celsius");
+		if (!MapTiles.DEFAULT_URL.equals(mapTiles))
+		{
+			p.setProperty("map.tiles", mapTiles);
+		}
 		p.setProperty("alarm.on", Boolean.toString(alarmOn));
 		p.setProperty("alarm.time", String.format("%02d:%02d", alarmTime.getHour(), alarmTime.getMinute()));
 		p.setProperty("alarm.repeat", alarmRepeat.name().toLowerCase());
